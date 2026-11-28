@@ -260,7 +260,6 @@ class BotFactory extends EventEmitter{
 		for (const override of overrides)
 			if(!toolList.includes(override))
 				toolList.push(override)
-		console.log('Factory::botTools', toolList, options, mBotInstructions[type]?.tools)
 		if(!expanded)
 			return toolList
 		const tools = toolList
