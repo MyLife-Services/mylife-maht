@@ -721,8 +721,12 @@ class BotAgent {
      * @returns {Object} - The Response object { instruction, responses, success, }
      */
 	async evaluate(itemId){
-		// @stub - default to use general functioneer
-        const response = await this.#factory.evaluate(itemId, this.#avatar.llmProvider, this.#avatar)
+		this.#avatar.backupResponses = {
+			agent: Avatar.activeBot.type,
+			message: `I was unable to evaluate the item: ${ !id ? 'item not found' : 'summary missing' }`,
+			type: 'system',
+		}
+        const response = await this.#factory.evaluate(itemId) ?? backupResponses
 		return response
 	}
 	async genericBot(botType='avatar'){

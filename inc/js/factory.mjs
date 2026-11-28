@@ -326,9 +326,18 @@ class BotFactory extends EventEmitter{
 		if(anonymous)
 			prompt += `- anonymous=true\n- memberName=${ memberName }\n`
 		prompt += `- pov=${ pov }\n- summary: ${ summary }`
-		response = await this.#llmServices.getLLMResponse(undefined, mGetProvider(mGeneralFunctioneer?.llmProviders), prompt, this, Avatar) // response = { preparedSummary, success, warnings, }
-		if(Array.isArray(response))
-			response = response[0] // flatten
+		const instruction = `I prepare member summaries for sharing. Based on variable \`pov\` I alter the voice of the summary: 1=first-person, 2=second-person, 3=third-person, 4=first-person plural; if already in that voice, no alteration is needed. If \`anonymous\` is true, I change all instances of \`memberName\` to the correct \`pov\` pronoun. I respond ONLY with JSON: { "preparedSummary": string, "warnings": string } where warnings is a comma-delimited list of content warnings (violence, adult language, drug use, etc.) or an empty string.`
+		const { model, } = mGetProvider(mGeneralFunctioneer?.llmProviders) ?? {}
+		const { content, } = await this.#llmServices.chatCompletion(instruction, prompt, model) ?? {}
+		try {
+			const { preparedSummary, warnings, } = JSON.parse(content)
+			response = { preparedSummary, success: !!preparedSummary?.length, }
+			if(warnings?.length)
+				response.warnings = warnings
+		} catch(error) {
+			console.error('Factory::cleanShare()::JSON error', error, content)
+			response = { success: false, }
+		}
 		shareData = {
 			...shareData,
 			...response,
@@ -355,24 +364,11 @@ class BotFactory extends EventEmitter{
     /**
      * Given an itemId, evaluates aspects of item summary. Evaluate content is a vanilla function for MyLife, so does not require intervening intelligence and relies on the factory's modular LLM.
      * @param {Guid} itemId - The item id
-	 * @param {Object} llmProvider - The llm properties for the agent: { *id, model, provider, *type, variables, version, }
-     * @returns {Object} - The Response object { instruction, responses, success, }
+     * @returns {Object|undefined} - The Response object { instruction, responses, success, }
      */
-	async evaluate(itemId, llmProvider, Avatar){
-		const { id, summary, } = await this.item(itemId) ?? {}
-		if(!id || !summary?.length){
-			Avatar.backupResponses = {
-				agent: Avatar.activeBot.type,
-				message: `I was unable to evaluate the item: ${ !id ? 'item not found' : 'summary missing' }`,
-				type: 'system',
-			}
-			return {
-				instruction: null,
-				responses: [Avatar.backupResponses],
-				success: false,
-			}
-		}
-		const evaluation = await mEvaluateItem(summary, llmProvider, this, Avatar)
+	async evaluate(itemId){
+		const { summary, } = await this.item(itemId) ?? {}
+		const evaluation = await mEvaluateItem(summary, this)
 		return evaluation
 	}
 	/**
@@ -493,7 +489,7 @@ class BotFactory extends EventEmitter{
 			}
 			return false
 		}
-		const prompt = `# OBSCURE`
+		const prompt = `# OBSCURE\nSummary: "${ summary }"`
 		const provider = { ...mGetProvider(mGeneralFunctioneer?.llmProviders), variables: { id, summary, }, }
 		await mLLMServices.getLLMResponse(undefined, provider, prompt, this, Avatar)
 		return true
@@ -1443,26 +1439,30 @@ async function mConfigureSchemaPrototypes(){ //	add required functionality as de
 /**
  * Evaluates a summary using an LLM and returns recommendations for improvement.
  * @param {string} summary - The summary to evaluate
- * @param {Object} llmProvider - The LLM provider to use for evaluation
- * @param {AgentFactory} Factory - The Factory instance to use for evaluation
- * @param {Avatar} Avatar - The Avatar instance to use for evaluation
+ * @param {AgentFactory} Factory - The Factory Object
  * @returns {Object} - The evaluation result, including success status and responses
  */
-async function mEvaluateItem(summary, llmProvider=mGetProvider(mGeneralFunctioneer?.llmProviders), Factory, Avatar){
+async function mEvaluateItem(summary, Factory){
+	const role = 'system'
 	let evaluation = {
 		responses: [],
 		success: false,
 	}
-    const prompt = `Evaluate the included summary for clarity, dramatics, aesthetics, and completeness. Give top 2 recommendations to improve the summary. Do not repeat summary in response.\nSUMMARY:\n${summary}`
-    let responses = await mLLMServices.getLLMResponse(undefined, llmProvider, prompt, Factory, Avatar)
-	responses = mLLMServices.extractResponses(responses)
-	evaluation.success = responses.length
+    const instructions = Factory.botInstructions('general-functioneer')
+	const prompt = `# EVALUATE\n${ summary }`
+	const { model, } = mGetProvider(mGeneralFunctioneer?.llmProviders) ?? {}
+    const { content, } = await mLLMServices.chatCompletion(instructions, prompt, model)
+	evaluation.success = !!content?.length
 	if(evaluation.success)
-		evaluation.responses = responses
+		evaluation.responses.push({
+			message: content,
+			role,
+			success: true,
+		})
 	else
 		evaluation.responses.push({
 			message: 'I apologize, something went wrong while trying to evaluate your summary. Please try again.',
-			role: 'system',
+			role,
 			success: false,
 		})
 	return evaluation
