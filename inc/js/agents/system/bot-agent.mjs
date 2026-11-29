@@ -35,7 +35,8 @@ class Bot {
 	#greetingRoutine
 	#greetings
 	#icon
-	#instructionNodes=new Set()
+	#id
+	#instructionNodes
 	#llm
 	#llmProvider
 	#mcpTools=[]
@@ -44,17 +45,21 @@ class Bot {
 	#toolsOverride=[]
 	#type
 	constructor(botData, llm, factory){
+		const { agentInstructions=[], feedback=[], greeting=mDefaultGreeting, greetings=mDefaultGreetings, icon, id, llmProvider, llmProviders: { defaultProvider='openai', providers=[], variables=[], }={}, name, unaccessed, retirable, toolOptions={}, tools, toolsOverride=[], type=mDefaultBotType, version, ..._botData } = botData
+		if(!!id)
+			throw new Error('Bot cannot be created, no id present')
 		this.#factory = factory
 		this.#llm = llm
-		const { agentInstructions=[], feedback=[], greeting=mDefaultGreeting, greetings=mDefaultGreetings, icon, llmProvider, llmProviders: { defaultProvider='openai', providers=[], variables=[], }={}, name, unaccessed, retirable, toolOptions={}, tools, type=mDefaultBotType, version, ..._botData } = botData
 		const { buttons, options, ...__botData } = _botData // remove additional unwriteable nodes from botData)
 		this.#agentInstructions = agentInstructions
 		this.#documentName = name
 		this.#feedback = feedback
 		this.#firstAccess = unaccessed
 		this.#greetings = greetings
+		this.#id = id
 		this.#type = type
 		this.#greetingRoutine = this.#type.replace('personal-', '')
+		this.#instructionNodes = this.#factory.botInstructionNodes(type)
 		this.#llmProvider = providers.find(provider=>provider.provider===(defaultProvider ?? llmProvider))
 			?? factory.botLLMProvider(this.#type)
 			?? {}
@@ -75,14 +80,12 @@ class Bot {
 			?? this.#factory.botIcon(this.#type)
 			?? this.card?.icon
 			?? mDefaultIcon
-		const nodes = ['agentInstructions', 'bot_name', 'interests', 'flags']
-		nodes.forEach(node=>this.#instructionNodes.add(node))
-		if(type==='proxy')
-			this.#instructionNodes.clear() /* instructionNodes are for internals only */
 		if(toolOptions)
 			this.#toolOptions = toolOptions
-		if(tools)
-			this.#toolsOverride.push(...tools)
+		if(Array.isArray(toolsOverride))
+			this.#toolsOverride.push(...toolsOverride.filter(tool=>typeof tool==='string'))
+		if(Array.isArray(tools))
+			this.#migrateLegacyTools(tools)
 		// @stub - this.#collectionsAgent = new CollectionsAgent(llm, factory)
 	}
 	/* public functions */
@@ -104,13 +107,13 @@ class Bot {
 		if(this.hasTool(toolName))
 			return true
 		const tool = this.globals.botTool(toolName)
-		if(!!tool)
-			this.#toolsOverride.push(tool)
+		if(!!tool && !this.#toolsOverride.includes(toolName))
+			this.#toolsOverride.push(toolName)
 		this.#toolOptions.blocked ??= []
 		const index = this.#toolOptions.blocked.indexOf(toolName)
 		if(index!==-1)
 			this.#toolOptions.blocked.splice(index, 1)
-		// @stub - save to database Bot
+		this.#saveTools()
 		return !!tool
 	}
 	/**
@@ -298,7 +301,16 @@ class Bot {
 	 * @returns {boolean} - Whether the bot has the specified tool
 	 */
 	hasTool(toolName){
-		return this.tools?.some(tool=>tool?.function?.name.toLowerCase()===toolName.toLowerCase())
+		const name = toolName?.toLowerCase()
+		return this.tools?.some(tool=>(tool?.name ?? tool?.type)?.toLowerCase()===name)
+	}
+	/**
+	 * Get the template version of a template node system label when updating underlying value.
+	 * @param {String} node - Node name to retrieve label
+	 * @returns {String} - The System label; note that variable content goes after the string
+	 */
+	instructionNodeLabel(node){
+		return this.#factory.botInstructionNodeLabel(node)
 	}
     /**
      * Migrates Conversation from an old thread to a newly-created destination thread, observable in `this.Conversation`.
@@ -364,18 +376,16 @@ class Bot {
 		this.#toolOptions.blocked ??= []
 		if(!this.#toolOptions.blocked.includes(toolName))
 			this.#toolOptions.blocked.push(toolName)
+		this.#saveTools()
 	}
 	/**
 	 * Updates a Bot instance's data.
 	 * @param {Object} botData - The bot data to update
-	 * @param {Object} botOptions - Options for updating
 	 * @returns {Promise<Bot>} - The updated Bot instance
 	 */
-	async update(botData, botOptions={}){
+	async update(botData){
 		this.globals.sanitize(botData)
-		botOptions.instructions = botOptions.instructions
-			?? Object.keys(botData).some(key=>this.#instructionNodes.has(key))
-		const { agentInstructions, feedback, id, mbr_id, type, ...updatedNodes } = await mBotUpdate(botData, botOptions, this, this.#factory, this.#llm)
+		const { agentInstructions, feedback, id, mbr_id, type, ...updatedNodes } = await mBotUpdate(botData, this, this.#factory, this.#llm)
 		Object.assign(this, updatedNodes)
 		return this
 	}
@@ -516,7 +526,8 @@ class Bot {
 	}
 	get instructionNodeValues(){
 		return [...this.#instructionNodes].reduce((acc, key)=>{
-			acc[key] = this[key]
+			if(this[key])
+				acc[key] = this[key]
 			return acc
 		}, {})
 	}
@@ -589,6 +600,48 @@ class Bot {
 	}
 	get type(){
 		return this.#type
+	}
+	/* private functions */
+	/**
+	 * One-time migration: moves legacy stored `tools` that are not in the template into `toolsOverride` (names only), then persists so it never re-runs.
+	 * @param {Array} tools - Legacy stored tools (objects or strings)
+	 * @returns {void}
+	 */
+	async #migrateLegacyTools(tools){
+		const templateTools = new Set(this.#factory.botTemplate(this.#type)?.tools ?? [])
+		tools
+			.map(tool=>typeof tool==='string'
+				? tool
+				: tool?.function?.name ?? tool?.name ?? tool?.type
+			)
+			.filter(name=>
+				   name?.length
+				&& !templateTools.has(name)
+				&& !!this.globals.botTool(name) // known MyLife function tools only
+				&& !this.#toolsOverride.includes(name)
+			)
+			.forEach(name=>this.#toolsOverride.push(name))
+		await this.#saveTools(true) // writes toolsOverride (even if empty) → marker set
+	}
+	/**
+	 * Writes bot-specific tool updates to the server
+	 * @private
+	 * @param {Boolean} removeLegacyTools - whether or not to set botData.tools = `undefined`
+	 * @returns {Promise<void>}
+	 */
+	async #saveTools(removeLegacyTools=false){
+		const botData = {
+			id: this.id,
+			toolOptions: this.#toolOptions,
+			toolsOverride: this.#toolsOverride,
+		}
+		if(removeLegacyTools)
+			botData.tools = undefined // Dataservices.patch(): `undefined` → Cosmos `remove`; path must exist
+		try {
+			await this.#factory.updateBot(botData)
+		} catch(error) {
+			console.error('Bot::#saveTools()::error', this.id, error)
+		}
 	}
 }
 /**
@@ -1291,15 +1344,17 @@ function mBotInstructions(factory, addInstructions={}, Bot={}){
  * @returns {Promise<Object>} - Allowed (and written) bot data object (dynamic construction): { id, type, ...anyNonRequired }
  */
 async function mBotUpdate(botData, options={}, Bot, factory, llm){
-	if(!Bot)
-		throw new Error('Bot instance required to update bot')
 	const { id, metadata={}, type, vectorstoreId: bot_vectorstore_id, } = Bot
 	const {
-		instructions: discardInstructions,
+		greetings: discardGreetings, // recompiled
+		instructions: discardInstructions, // from template
 		mbr_id, // no modifications allowed
 		name, // no modifications allowed
-		tools: discardTools,
-		type: discardType,
+		type: discardType, // no modifications allowed
+		toolOptions: discardToolOptions, // uses own pipeline
+		tools: discardTools, // uses own pipeline
+		toolsOverride: discardToolsOverride, // uses own pipeline
+		version: discardVersion, // template-driven
 		...allowedBotData
 	} = botData
 	if(!Bot.isProxy){ /* internal bot instruction check */

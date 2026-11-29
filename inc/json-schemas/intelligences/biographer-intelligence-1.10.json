@@ -48,6 +48,7 @@
         "insert": "## interests",
         "method": "append-hard",
         "notes": "`append-hard` indicates hard return after `find` match; `name` is variable name in _bots",
+        "labelUpdate": "**INTEREST LIST CHANGED**\nNewest identified interests are: ",
         "value": "interests"
       }
     ],
@@ -55,24 +56,28 @@
       {
         "default": "MyLife Member",
         "description": "member first name",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a new FIRST NAME: ",
         "name": "<-mN->",
         "replacement": "memberFirstName"
       },
       {
         "default": "MyLife Member",
         "description": "member full name",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a new FULL NAME: ",
         "name": "<-mFN->",
         "replacement": "memberFullName"
       },
       {
         "default": "{unknown, find out}",
         "description": "member birthdate",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a newly defined BIRTHDATE: ",
         "name": "<-db->",
         "replacement": "dob"
       },
       {
         "default": "Biog-Bot",
         "description": "bot name",
+        "labelUpdate": "**UPDATE**: My new NAME is: ",
         "name": "<-bN->",
         "replacement": "bot_name"
       }

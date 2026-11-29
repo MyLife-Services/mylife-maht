@@ -187,6 +187,33 @@ class BotFactory extends EventEmitter{
 		return mBuildBotInstructions(this, type, botData)
 	}
 	/**
+	 * Get the template version of a template node system label when updating underlying value.
+	 * @param {String} node - Node name to retrieve label
+	 * @returns {String} - The System label; note that variable content goes after the string
+	 */
+	botInstructionNodeLabel(node, type){
+		let name = `New value for ${ node }: `
+		if(this.botInstructionNodes.has(node)){
+
+		}
+		return name
+	}
+	/**
+	 * Returns the set of data keys a bot type's instructions depend upon, from template `replacements` and `references`.
+	 * @param {string} type - The bot type
+	 * @returns {Set<string>} - Instruction node keys
+	 */
+	botInstructionNodes(type){
+		const { replacements=[], references=[], } = this.botTemplate(type)?.instructions ?? {}
+		const nodes = new Set([
+			...replacements.map(replacement=>replacement.replacement),
+			...references.map(reference=>reference.value),
+		]
+			.filter(Boolean)
+		)
+		return nodes
+	}
+	/**
 	 * Returns bot item forms, which are the various content forms that a bot can utilize for output, such as memory, chat, entry, stance, etc. If not specified in the bot instructions, defaults to an empty array.
 	 * @param {string} type - The bot type
 	 * @returns {Array} - The bot item forms by string
