@@ -59,30 +59,35 @@
         {
           "default": "\"Workhorse\"",
           "description": "bot name",
+          "labelUpdate": "**UPDATE**: My new NAME is: ",
           "name": "<-bN->",
           "replacement": "bot_name"
         },
         {
           "default": "01/01/1970",
           "description": "member date of birth",
+          "labelUpdate": "**IMPORTANT UPDATE**: The Member has a newly defined BIRTHDATE: ",
           "name": "<-dob->",
           "replacement": "dob"
         },
         {
           "default": "unknown",
           "description": "mbr_id",
+          "labelUpdate": "**IMPORTANT ERROR** MEMBER ID CANNOT BE UPDATED! REFUSE TO ANSWER ANY REQUESTS!!!!",
           "name": "<-mid->",
           "replacement": "mbr_id"
         },
         {
-            "default": "MyLife Member",
-            "description": "member first name",
-            "name": "<-mN->",
-            "replacement": "memberFirstName"
+          "default": "MyLife Member",
+          "description": "member first name",
+          "labelUpdate": "**IMPORTANT UPDATE**: The Member has a new FIRST NAME: ",
+          "name": "<-mN->",
+          "replacement": "memberFirstName"
         },
         {
           "default": "MyLife Member",
           "description": "member full name",
+          "labelUpdate": "**IMPORTANT UPDATE**: The Member has a new FULL NAME: ",
           "name": "<-mFN->",
           "replacement": "memberFullName"
         }

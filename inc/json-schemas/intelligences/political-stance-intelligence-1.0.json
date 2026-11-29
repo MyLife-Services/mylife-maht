@@ -47,6 +47,7 @@
         "default": "ERROR loading political_interests, gather interests directly from member",
         "description": "interests are h2 (##) in prefix so that they do not get lost in context window shortening",
         "insert": "## political_interests",
+        "labelUpdate": "**POLITICAL INTERESTS CHANGED**\nNewest identified interests are: ",
         "method": "append-hard",
         "notes": "`append-hard` indicates hard return after `find` match; `name` is variable name in _bots",
         "value": "political_interests"
@@ -56,30 +57,35 @@
       {
         "default": "MyLife Member",
         "description": "member first name",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a new FIRST NAME: ",
         "name": "<-mN->",
         "replacement": "memberFirstName"
       },
       {
         "default": "MyLife Member",
         "description": "member full name",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a new FULL NAME: ",
         "name": "<-mFN->",
         "replacement": "memberName"
       },
       {
         "default": "Issues Agent",
         "description": "bot name",
+        "labelUpdate": "**UPDATE**: My new NAME is: ",
         "name": "<-bN->",
         "replacement": "bot_name"
       },
       {
         "default": "{unknown geography, find out}",
         "description": "member geography",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member's new GEOGRAPHY: ",
         "name": "<-geo->",
         "replacement": "geography"
       },
       {
         "default": "{unknown, request but optional}",
         "description": "member political leaning",
+        "labelUpdate": "**UPDATE**: Member's new POLITICAL LEANING is: ",
         "name": "<-politicalLeaning->",
         "replacement": "political_leaning"
       }
