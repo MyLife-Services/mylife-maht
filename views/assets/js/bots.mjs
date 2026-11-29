@@ -227,7 +227,7 @@ async function setActiveBot(botId, displayGreeting=true){
     if(initialActiveBot===mActiveBot)
         return // no change, no problem
     const { id, type, } = mActiveBot
-    const { bot_id, firstAccess, responses=[], routine: botRoutine, success=false, version, versionUpdate, } = await globals.datamanager.botActivate(id)
+    const { bot_id, firstAccess, responses=[], routine: botRoutine, success=false, version, } = await globals.datamanager.botActivate(id)
     if(!success)
         throw new Error(`Server unsuccessful at setting active bot.`)
     /* update page bot data */
@@ -235,13 +235,6 @@ async function setActiveBot(botId, displayGreeting=true){
     mActiveBot.activatedFirst = activatedFirst
     activated.push(Date.now()) // newest date is last to .pop()
     mActiveBot.activated = activated
-    mActiveBot.versionUpdate = versionUpdate
-    if(versionUpdate!==version){
-        const botVersion = document.getElementById(`${ id }-title-version`)
-            ?? document.getElementById(`${ type }-title-version`)
-        if(botVersion)
-            botVersion.classList.add('update-available')
-    }
     /* update page */
     mSpotlightBotStatus()
     if(firstAccess && botRoutine?.length)
@@ -1532,9 +1525,6 @@ async function mToggleBotContainers(event){
         case 'update':
         case 'upload':
             break
-        case 'version':
-            mUpdateBotVersion(id)
-            break
         default:
             break
     }
@@ -1648,34 +1638,6 @@ function mUpdateBotContainer(bot) {
     mSetAttributes(bot)
     mSetStatusBar(bot)
     mUpdateOptions(bot)
-}
-/**
- * Updates bot version on server.
- * @param {Guid} botId - The bot ID
- * @returns {void}
- */
-async function mUpdateBotVersion(botId){
-    const bot = mBot(botId)
-    if(!bot)
-        return
-    const { container, version, versionUpdate, } = bot
-    if(!versionUpdate>version)
-        return
-    const updater = document.getElementById(`${ container.id }-title-version`)
-    if(!updater)
-        return
-    try{
-        updater.textContent ='Updating...'
-        const { success, bot: { version: updatedVersion, }, } = await globals.datamanager.botVersion(botId)
-        if(success && updatedVersion!==version){
-            bot.version = updatedVersion
-            bot.versionUpdate = null
-        } else
-            throw new Error(`Failed to update bot version for bot ${ botId }: Failed updating version: ${ version } to ${ versionUpdate }; returned version: ${ updatedVersion }`)
-    } finally {
-        updater.classList.remove('update-available')
-        updater.textContent = mVersion(bot.version)
-    }
 }
 /**
  * Update a bot checkbox structure with specifics.

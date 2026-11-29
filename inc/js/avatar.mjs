@@ -1563,16 +1563,6 @@ class Avatar extends EventEmitter {
         return Bot.bot
     }
     /**
-     * Update instructions for bot-assistant based on type. Default updates all LLM pertinent properties.
-     * @param {string} id - The id of bot to update
-     * @param {boolean} migrateThread - Whether to migrate the thread to the new bot, defaults to `true`
-     * @returns {object} - The updated bot object
-     */
-    async updateBotInstructions(botId=this.activeBot.id){
-        const Bot = await this.#botAgent.updateBotInstructions(botId)
-        return Bot.bot
-    }
-    /**
      * Upload files to Member Avatar.
      * @param {File[]} files - The array of files to upload.
      * @returns {boolean} - true if upload successful.

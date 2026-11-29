@@ -228,7 +228,7 @@ class Datamanager {
     /**
      * Updates Bot data on server.
      * @param {Object} bot - bot object
-     * @returns {object} - response from server
+     * @returns {Object} - response from server
      */
     async botUpdate(botData){
         const { id, } = botData
@@ -247,18 +247,10 @@ class Datamanager {
         return response
     }
     /**
-     * Request bot version update.
-     * @param {Guid} bot_id - The bot id to update
-     * @returns {object} - Response from server { bot, success, }
+     * Retires a chat, if allowable
+     * @param {String} bot_id - The bot to retire
+     * @returns {Object} - response from server
      */
-    async botVersion(bot_id){
-        const url = `/members/bots/version/${ bot_id }`
-        const options = {
-            method: 'PUT',
-        }
-        const response = await this.#fetch(url, options)
-        return response
-    }
     async chatRetire(bot_id){
         const url = `/members/retire/chat/${ bot_id }`
         const options = {

@@ -40,13 +40,13 @@ class Bot {
 	#llmProvider
 	#mcpTools=[]
 	#retirable
-	#toolOptions
+	#toolOptions={}
 	#toolsOverride=[]
 	#type
 	constructor(botData, llm, factory){
 		this.#factory = factory
 		this.#llm = llm
-		const { agentInstructions=[], feedback=[], greeting=mDefaultGreeting, greetings=mDefaultGreetings, icon, llmProvider, llmProviders: { defaultProvider='openai', providers=[], variables=[], }={}, name, unaccessed, retirable, toolOptions, tools, type=mDefaultBotType, ..._botData } = botData
+		const { agentInstructions=[], feedback=[], greeting=mDefaultGreeting, greetings=mDefaultGreetings, icon, llmProvider, llmProviders: { defaultProvider='openai', providers=[], variables=[], }={}, name, unaccessed, retirable, toolOptions={}, tools, type=mDefaultBotType, version, ..._botData } = botData
 		const { buttons, options, ...__botData } = _botData // remove additional unwriteable nodes from botData)
 		this.#agentInstructions = agentInstructions
 		this.#documentName = name
@@ -75,7 +75,8 @@ class Bot {
 			?? this.#factory.botIcon(this.#type)
 			?? this.card?.icon
 			?? mDefaultIcon
-		this.#instructionNodes.add('agentInstructions', 'bot_name', 'instructions', 'interests', 'flags', 'tools')
+		const nodes = ['agentInstructions', 'bot_name', 'interests', 'flags']
+		nodes.forEach(node=>this.#instructionNodes.add(node))
 		if(type==='proxy')
 			this.#instructionNodes.clear() /* instructionNodes are for internals only */
 		if(toolOptions)
@@ -105,7 +106,11 @@ class Bot {
 		const tool = this.globals.botTool(toolName)
 		if(!!tool)
 			this.#toolsOverride.push(tool)
-		// @stub - save to dataset
+		this.#toolOptions.blocked ??= []
+		const index = this.#toolOptions.blocked.indexOf(toolName)
+		if(index!==-1)
+			this.#toolOptions.blocked.splice(index, 1)
+		// @stub - save to database Bot
 		return !!tool
 	}
 	/**
@@ -204,8 +209,7 @@ class Bot {
 	async feedback(message_id, isPositive=true, message=''){
 		this.#feedback.push(isPositive)
 		const botData = { feedback: this.#feedback, }
-		const botOptions = { instructions: false, }
-		this.update(botData, botOptions) // no `await`
+		this.update(botData) // no `await`
 		const response = {
 			message,
 			message_id,
@@ -344,7 +348,7 @@ class Bot {
 		!this.#agentInstructions.length && !this.isAvatar
 			? this.removeTool('callExternalAgent')
 			: this.addTool('callExternalAgent')
-		this.update({ agentInstructions: this.#agentInstructions, tools: this.tools, }, { writeTools: !this.isAvatar, }) // update even when removes
+		this.update({ agentInstructions: this.#agentInstructions, })
 		return {
 			instructions: this.#agentInstructions,
 			success: true,
@@ -357,7 +361,9 @@ class Bot {
 	 * @returns {void}
 	 */
 	removeTool(toolName){
-		this.tools = this.tools?.filter(tool=>tool?.function?.name.toLowerCase()!==toolName.toLowerCase())
+		this.#toolOptions.blocked ??= []
+		if(!this.#toolOptions.blocked.includes(toolName))
+			this.#toolOptions.blocked.push(toolName)
 	}
 	/**
 	 * Updates a Bot instance's data.
@@ -369,7 +375,7 @@ class Bot {
 		this.globals.sanitize(botData)
 		botOptions.instructions = botOptions.instructions
 			?? Object.keys(botData).some(key=>this.#instructionNodes.has(key))
-		const { agentInstructions, feedback, id, mbr_id, type, ...updatedNodes } = await mBotUpdate(botData, botOptions, this, this.#factory)
+		const { agentInstructions, feedback, id, mbr_id, type, ...updatedNodes } = await mBotUpdate(botData, botOptions, this, this.#factory, this.#llm)
 		Object.assign(this, updatedNodes)
 		return this
 	}
@@ -429,7 +435,7 @@ class Bot {
 		}
 	}
 	get botCore(){
-		const { access, activeItemId, buttons, card, description, flags, icon, id, itemForms, name, options, purpose, retirable, skills, type, url, version, } = this
+		const { access, activeItemId, buttons, card, description, flags, icon, id, itemForms, name, options, purpose, retirable, skills, type, url, } = this
 		return {
 			access,
 			activeItemId,
@@ -446,19 +452,22 @@ class Bot {
 			skills,
 			type,
 			url,
-			version: version
-				?? card?.version
-				?? '1.0',
+			version: this.isProxy
+				? card?.version ?? '1.0'
+				: this.botVersion
 		}
 	}
 	get botVariables(){
 		const { options, } = this
 		const optionVariables = {}
-		this.options?.forEach(option=>{
+		options?.forEach(option=>{
 			if(option.variable && typeof option.variable === 'string')
 				optionVariables[option.variable] = this[option.variable]
 		})
 		return optionVariables
+	}
+	get botVersion(){
+		return String(this.#factory.botVersion(this.type))
 	}
 	/**
 	 * Gets the bot's buttons from the factory based on bot type, or an empty array if no buttons are found. This is _not_ written to local memory space, as it is global, generic and not currently overwritten.
@@ -882,14 +891,12 @@ class BotAgent {
 	 * @async
 	 * @param {Guid} botId - The Bot id
 	 * @param {boolean} dynamic - Whether to use dynamic greetings, defaults to `false`
-     * @returns {Object} - Activated Response object: { botId, greeting, success, version, versionUpdate, }
+     * @returns {Object} - Activated Response object: { activeItemId, id, firstAccess, greeting, responses, routine, success, version, }
 	 */
 	async setActiveBot(botId=this.avatar?.id, dynamic=false){
-		let success=false,
-			version=0.0,
-			versionUpdate=0.0
+		let version
 		const Bot = this.#findBot(botId)
-		success = !!Bot
+		const success = !!Bot
 		if(!success)
 			return
 		this.#activeBot = Bot
@@ -897,10 +904,9 @@ class BotAgent {
 		if(this.#factory.isMyLife)
 			botId = null
 		else {
-			const { id, type, version: versionCurrent, } = Bot
+			const { botVersion, id, } = Bot
 			botId = id
-			version = versionCurrent
-			versionUpdate = this.#factory.botVersion(type)
+			version = botVersion
 		}
 		const { firstAccess, responses, routine, success: greetingSuccess, } = await Bot.greeting(dynamic, `Greet member while thanking them for selecting you`, this.#avatar)
 		return {
@@ -911,7 +917,6 @@ class BotAgent {
 			routine,
 			success,
 			version,
-			versionUpdate,
 		}
 	}
 	/**
@@ -1008,28 +1013,6 @@ class BotAgent {
 		if(isProxy && access?.length && purpose?.length) // update instructions if proxy and there are bots assigned access
 			access.forEach(botId=>this.proxyAccess(id, botId, true)) // no await needed
 		return Bot
-	}
-	/**
-	 * Updates bot instructions and migrates thread by default.
-	 * @param {Guid} botId - The bot id
-	 * @returns {Bot} - The updated Bot instance
-	 */
-	async updateBotInstructions(botId){
-		const Bot = this.bot(botId)
-		const { id, type, version=1.0, } = Bot
-        const newestVersion = this.#factory.botVersion(type) ?? 0
-        if(newestVersion>=version){
-			const { id, } = Bot
-            const _bot = { id, type, }
-            const botOptions = {
-                instructions: true,
-                model: true,
-                tools: true,
-                vectorstoreId: this.#vectorstoreId,
-            }
-            await Bot.update(_bot, botOptions)
-        }
-        return Bot
 	}
     /* getters/setters */
 	/**
@@ -1307,7 +1290,7 @@ function mBotInstructions(factory, addInstructions={}, Bot={}){
  * @param {AgentFactory} factory - Factory instance
  * @returns {Promise<Object>} - Allowed (and written) bot data object (dynamic construction): { id, type, ...anyNonRequired }
  */
-async function mBotUpdate(botData, options={}, Bot, factory){
+async function mBotUpdate(botData, options={}, Bot, factory, llm){
 	if(!Bot)
 		throw new Error('Bot instance required to update bot')
 	const { id, metadata={}, type, vectorstoreId: bot_vectorstore_id, } = Bot
@@ -1323,24 +1306,18 @@ async function mBotUpdate(botData, options={}, Bot, factory){
 		const {
 			instructions: updateInstructions=false,
 			model: updateModel=false,
-			tools: updateTools=false,
-			vectorstoreId=bot_vectorstore_id,
-			writeTools=false, // whether to allow discardtools
 		} = options
-		if(updateInstructions || updateTools){
+		if(updateInstructions){
 			const instructionReferences = { ...Bot.instructionNodeValues, ...allowedBotData }
 			instructionReferences.type = type
-			const { instructions, tools, version=1.0, } = mBotInstructions(factory, instructionReferences, Bot)
+			const { instructions, version=1.0, } = mBotInstructions(factory, instructionReferences, Bot)
 			allowedBotData.instructions = instructions
 			allowedBotData.metadata = metadata
 			allowedBotData.metadata.version = version.toString()
 			allowedBotData.version = version /* omitted from llm, but appears on updateBot */
-			allowedBotData.tools = tools
 		}
 		if(updateModel)
 			allowedBotData.model = factory.globals.currentOpenAIBotModel
-		if(writeTools)
-			allowedBotData.tools = discardTools
 	}
 	allowedBotData.greetings = factory.botGreetings(type, Bot)
 	allowedBotData.id = id

@@ -53,6 +53,25 @@ class LLMServices {
     }
     /* public methods */
     /**
+     * Appends a superseding `system` message to an existing conversation, used when bot instructions change mid-conversation (e.g., bot_name).
+     * @param {String} conversation_id - OpenAI conversation id (`conv_`)
+     * @param {String} updates - The complete, current instructions
+     * @returns {Promise<boolean>} - `true` if appended
+     */
+    async addSystemMessage(conversation_id, updates){
+        if(!conversation_id?.startsWith('conv_') || !updates?.length)
+            return false
+        const text = `SYSTEM UPDATE: This data supersedes previous data of its kind.\n${ updates }`
+        await this.openai.conversations.items.create(conversation_id, {
+            items: [{
+                content: [{ text: text.slice(0, mMaxInstructionsLength), type: 'input_text', }],
+                role: 'system',
+                type: 'message',
+            }],
+        })
+        return true
+    }
+    /**
      * One-shot chat completion without conversation/thread overhead. [API documentation](https://developers.openai.com/api/reference/typescript/resources/chat/subresources/completions/methods/create)
      * @param {string} systemInstruction - System-level instruction for the model
      * @param {string} userContent - User content to process
@@ -587,19 +606,18 @@ async function mConversationModernize(openai, conversation_id, Bot, options={}){
         }
     }
     const versionStamp = conversation?.metadata?.chatVersion
-    if(!forceNew && mConversationVersionCheck(versionStamp, mOpenAIApiVersion)) // conversation already modern (enough)
+    const botVersionStamp = conversation?.metadata?.botVersion
+    const botVersionStale = botVersionStamp?.length && botVersionStamp!==Bot.botVersion
+    if(!forceNew && !botVersionStale && mConversationVersionCheck(versionStamp, mOpenAIApiVersion)) // conversation already modern (enough)
         return conversation
     const instructions = Bot?.instructionsCurrent?.slice(0, mMaxInstructionsLength)
     if(!instructions?.length)
         throw new Error(`Intelligence (id: ${ Bot.id }, name: ${ Bot.name }, type: ${ Bot.type}) has no processing instructions or context`)
     const collection = await Bot?.collectionItemListing()
-    metadata.chatVersion = mOpenAIApiVersion
-    /* seedMessages */
-    // **note**: items are messages, content needs to be array of objects OR a string
-if(instructions?.length){
+    /* seedMessages **note**: items are messages, content needs to be array of objects OR a string */
+    metadata.botVersion = Bot.botVersion
     metadata.chatVersion = mOpenAIApiVersion
     items.push({ type: 'message', role: 'system', content: instructions, })
-}
     if(collection?.trim()?.length)
         items.push({ type: 'message', role: 'developer', content: collection, }) // collection item ids and titles
     /* raw messages */

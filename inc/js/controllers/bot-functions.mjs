@@ -230,22 +230,6 @@ async function shadows(ctx){
 	const response = await Avatar.shadows(bid)
 	ctx.body = response
 }
-/**
- * Updates the instructions version for a specific bot.
- * @param {Koa} ctx - Koa Context object
- * @returns {object} - Updated bot object with new instructions version
- */
-async function updateBotInstructions(ctx){
-	const { bid, } = ctx.params
-	if(!bid?.length)
-		ctx.throw(400, `missing bot id`)
-	const { avatar, } = ctx.state
-	const bot = await avatar.updateBotInstructions(bid)
-	ctx.body = {
-		bot,
-		success: !!bot,
-	}
-}
 /* exports */
 export {
 	activateBot,
@@ -264,5 +248,4 @@ export {
     shadows,
 	team,
 	teams,
-    updateBotInstructions,
 }
