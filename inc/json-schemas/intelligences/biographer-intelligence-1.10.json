@@ -46,9 +46,9 @@
         "default": "ERROR loading preferences, gather interests directly from member",
         "description": "interests are h2 (##) in prefix so that they do not get lost in context window shortening",
         "insert": "## interests",
+        "labelUpdate": "**INTEREST LIST CHANGED**\nNewest identified interests are: ",
         "method": "append-hard",
         "notes": "`append-hard` indicates hard return after `find` match; `name` is variable name in _bots",
-        "labelUpdate": "**INTEREST LIST CHANGED**\nNewest identified interests are: ",
         "value": "interests"
       }
     ],

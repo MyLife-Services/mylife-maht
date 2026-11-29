@@ -31,6 +31,7 @@
         "default": "not yet collected",
         "description": "member interests section in prefix to ensure context window",
         "insert": "## interests",
+        "labelUpdate": "**INTEREST LIST CHANGED**\nNewest identified interests are: ",
         "method": "append-hard",
         "notes": "`append-hard` indicates hard return after `find` match; `name` is variable name in `bots`; **note**: cannot use dashes in variable names, make single value",
         "value": "interests"
