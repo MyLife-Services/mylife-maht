@@ -10,7 +10,7 @@ const {
 	OPENAI_EXCHANGE_FIDELITY,
     OPENAI_MAX_INSTRUCTIONS_LENGTH,
     OPENAI_MAX_OUTPUT_TOKENS,
-    OPENAI_MODEL_CORE_BOT: mBaseModel='gpt-4.1-mini',
+    OPENAI_MODEL_CORE_BOT: mBaseModel='gpt-4o-mini',
     OPENAI_ORG_KEY: mOrganizationKey,
     OPENAI_API_VERSION: mOpenAIApiVersion = '7.62.0',
 } = process.env
