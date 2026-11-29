@@ -3,7 +3,7 @@
  * @public
  * @async
  * @param {object} ctx - Koa Context object
- * @returns {object} - Activated Response object: { id, greeting, success, version, versionUpdate, }
+ * @returns {object} - Activated Response object: { id, greeting, success, version, }
  */
 async function activateBot(ctx){
 	const { bid, } = ctx.params

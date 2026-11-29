@@ -46,7 +46,7 @@ class Bot {
 	#type
 	constructor(botData, llm, factory){
 		const { agentInstructions=[], feedback=[], greeting=mDefaultGreeting, greetings=mDefaultGreetings, icon, id, llmProvider, llmProviders: { defaultProvider='openai', providers=[], variables=[], }={}, name, unaccessed, retirable, toolOptions={}, tools, toolsOverride=[], type=mDefaultBotType, version, ..._botData } = botData
-		if(!!id)
+		if(!id)
 			throw new Error('Bot cannot be created, no id present')
 		this.#factory = factory
 		this.#llm = llm
@@ -310,7 +310,7 @@ class Bot {
 	 * @returns {String} - The System label; note that variable content goes after the string
 	 */
 	instructionNodeLabel(node){
-		return this.#factory.botInstructionNodeLabel(node)
+		return this.#factory.botInstructionNodeLabel(node, this.#type)
 	}
     /**
      * Migrates Conversation from an old thread to a newly-created destination thread, observable in `this.Conversation`.
@@ -376,6 +376,9 @@ class Bot {
 		this.#toolOptions.blocked ??= []
 		if(!this.#toolOptions.blocked.includes(toolName))
 			this.#toolOptions.blocked.push(toolName)
+		const index = this.#toolsOverride?.indexOf(toolName) ?? -1
+		if(index!==-1)
+			this.#toolsOverride.splice(index, 1)
 		this.#saveTools()
 	}
 	/**
@@ -512,6 +515,9 @@ class Bot {
 	}
 	get icon(){
 		return this.#icon
+	}
+	get id(){
+		return this.#id
 	}
 	get instructionsCurrent(){
 		if(this.isMyLife && typeof this.instructions==='string' && this.instructions.trim().length)
@@ -1215,14 +1221,12 @@ async function mBotCreate(avatarId, vectorstore_id, botData, llm, factory){
 	const { type, } = botData
 	if(!avatarId?.length || !type?.length)
 		throw new Error('avatar id and type required to create bot')
-	const { defaults: { name: defaultBotName, }, instructions, tools, version=1.0, } = mBotInstructions(factory, botData, botData)
-	if(!instructions)
+	const template = factory.botTemplate(type)
+	if(!template)
 		throw new Error('bot instructions not found for type: ' + type)
+	const { defaults: { name: defaultBotName, }={}, } = template
 	const greetings = factory.botGreetings(type, botData)
 	const id = factory.newGuid
-	const model = process.env.OPENAI_MODEL_CORE_BOT
-		?? process.env.OPENAI_MODEL_CORE_AVATAR
-		?? 'gpt-4o'
 	const name = `bot_${ type }_${ factory.mbr_id }_${ id }`
 	const typeShort = type.split('-').pop()
     let {
@@ -1239,21 +1243,13 @@ async function mBotCreate(avatarId, vectorstore_id, botData, llm, factory){
 		unaccessed: true,
 		greetings,
 		id,
-		instructions,
-		metadata: {
-			externalId: id,
-			version: version.toString(),
-		},
-		model,
 		name,
 		object_id: avatarId,
 		provider: 'openai',
 		purpose: description,
-		tools,
 		type,
 		unaccessed: true, // removed after first chat
 		vectorstore_id,
-		version,
 	}
 	botData = await factory.createBot(validBotData) // repurposed incoming botData
 	const newBot = new Bot(botData, llm, factory)
@@ -1302,53 +1298,23 @@ async function mBotGreetings(thread_id, llmProvider, greetingPrompt=`Greet me en
     return responses
 }
 /**
- * Returns MyLife-version of bot instructions.
- * @module
- * @param {AgentFactory} factory - The Factory instance
- * @param {Object} addInstructions - The additional instructions object: { agentInstructions, type, }
- * @param {Object} Bot - The bot instance
- * @returns {Object} - The intermediary bot instructions object: { defaults, greetings, instructions, tools, version, }
- */
-function mBotInstructions(factory, addInstructions={}, Bot={}){
-	const { agentInstructions, type, } = addInstructions
-	if(!type?.length)
-		return
-    let { defaults, limit=16000, version=1.0, } = factory.botTemplate(type)
-	let instructions = factory.botInstructions(type, Bot)
-	const allInstructions = agentInstructions
-		?.flatMap(item=>item.instructions.map(inst=>inst.instruction))
-		.join('\n')
-		.trim()
-	if(allInstructions) // append custom instructions
-		instructions += '\nEXTERNAL AGENT CALL ABILITY\nIf member requests information defined in any of the purposes below, call your tool action: `callExternalAgent` with the appropriate `agentId`, `skillId`, and `request` parameters. **note**: request is formulated to get the appropriate answer to the member question. When receiving answer from external agent, include in your response to the member the fact that you queried an external source.\n' + allInstructions
-	instructions = instructions.slice(0, limit)
-	const tools = factory.botTools(type)
-	/* required */
-	const response = {
-		instructions,
-		tools,
-		version,
-	}
-	/* conditional */
-	if(defaults)
-		response.defaults = defaults
-	return response
-}
-/**
  * Updates bot in Cosmos, and if necessary, in LLM. Returns unsanitized bot data document.
  * @module
  * @param {Object} botData - Bot data update object
- * @param {Object} options - Options object: { instructions: boolean, model: boolean, tools: boolean, vectorstoreId: string, }
  * @param {Bot} Bot - The Bot instance
  * @param {AgentFactory} factory - Factory instance
+ * @param {LLMServices} llm - OpenAI object
  * @returns {Promise<Object>} - Allowed (and written) bot data object (dynamic construction): { id, type, ...anyNonRequired }
  */
-async function mBotUpdate(botData, options={}, Bot, factory, llm){
-	const { id, metadata={}, type, vectorstoreId: bot_vectorstore_id, } = Bot
+async function mBotUpdate(botData, Bot, factory, llm){
+	if(Bot.isMyLife)
+		return {} // (if relevant) Q to update via system avatar pipeline
+	const { id, type, vectorstoreId: bot_vectorstore_id, } = Bot
 	const {
 		greetings: discardGreetings, // recompiled
 		instructions: discardInstructions, // from template
 		mbr_id, // no modifications allowed
+		model, // linked to llm provider
 		name, // no modifications allowed
 		type: discardType, // no modifications allowed
 		toolOptions: discardToolOptions, // uses own pipeline
@@ -1357,27 +1323,33 @@ async function mBotUpdate(botData, options={}, Bot, factory, llm){
 		version: discardVersion, // template-driven
 		...allowedBotData
 	} = botData
+	let changedNodes
 	if(!Bot.isProxy){ /* internal bot instruction check */
-		const {
-			instructions: updateInstructions=false,
-			model: updateModel=false,
-		} = options
-		if(updateInstructions){
-			const instructionReferences = { ...Bot.instructionNodeValues, ...allowedBotData }
-			instructionReferences.type = type
-			const { instructions, version=1.0, } = mBotInstructions(factory, instructionReferences, Bot)
-			allowedBotData.instructions = instructions
-			allowedBotData.metadata = metadata
-			allowedBotData.metadata.version = version.toString()
-			allowedBotData.version = version /* omitted from llm, but appears on updateBot */
-		}
-		if(updateModel)
-			allowedBotData.model = factory.globals.currentOpenAIBotModel
+		changedNodes = [...Bot.instructionNodes]
+			.filter(node=>
+					node in allowedBotData
+				&&	JSON.stringify(allowedBotData[node])!==JSON.stringify(Bot[node])
+			)
+		if(changedNodes?.length) // greetings may embed instruction nodes, e.g. bot_name
+			allowedBotData.greetings = factory.botGreetings(type, { ...Bot.bot, ...allowedBotData, })
 	}
-	allowedBotData.greetings = factory.botGreetings(type, Bot)
-	allowedBotData.id = id
-	allowedBotData.type = type
-	await factory.updateBot(allowedBotData)
+	await factory.updateBot({...allowedBotData, id, type, }) // write to database
+	if(changedNodes?.length && Bot.conversation_id){ // write conversation message
+		const updates = changedNodes
+			.map(node=>{
+				let value = allowedBotData[node]
+				value = typeof value === 'object'
+					? Array.isArray(value)
+						? value.join(', ')
+						: JSON.stringify(value)
+					: value
+				return Bot.instructionNodeLabel(node) + value
+			})
+			.filter(Boolean)
+			.join('\n')
+		await llm.addSystemMessage(Bot.conversation_id, updates)
+			.catch(err=>console.warn('mBotUpdate::system message not saved to conversation', err))
+	}
 	return allowedBotData
 }
 /**

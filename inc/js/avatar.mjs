@@ -1417,7 +1417,7 @@ class Avatar extends EventEmitter {
     /**
      * Activate a specific Bot.
      * @param {Guid} botId - The bot id
-     * @returns {object} - Activated Response object: { id, greeting, success, version, versionUpdate, }
+     * @returns {object} - Activated Response object: { id, greeting, success, version, }
      */
     async setActiveBot(botId){
         const dynamic = false

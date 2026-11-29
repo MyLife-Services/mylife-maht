@@ -192,11 +192,13 @@ class BotFactory extends EventEmitter{
 	 * @returns {String} - The System label; note that variable content goes after the string
 	 */
 	botInstructionNodeLabel(node, type){
-		let name = `New value for ${ node }: `
-		if(this.botInstructionNodes.has(node)){
-
-		}
-		return name
+		const { replacements=[], references=[], } = this.botTemplate(type)?.instructions ?? {}
+		const { labelUpdate, } = replacements.find(replacement=>replacement.replacement===node)
+			?? references.find(reference=>reference.value===node)
+			?? {}
+		return labelUpdate?.length
+			? labelUpdate
+			: `New value for ${ node.toUpperCase() }: `
 	}
 	/**
 	 * Returns the set of data keys a bot type's instructions depend upon, from template `replacements` and `references`.
@@ -305,7 +307,9 @@ class BotFactory extends EventEmitter{
 						return tool
 					default:
 						const toolDefinition = this.tools[toolName]
-						return { type: 'function', ...toolDefinition}
+						return toolDefinition
+							? { type: 'function', ...toolDefinition}
+							: undefined
 				}
 			})
 			.filter(Boolean) // catch any missing entities
@@ -1401,7 +1405,6 @@ function mBotTextReplace(factory, text, replacements=[], data){
  * @returns {string} - The concatenated instructions string
  */
 function mBuildBotInstructions(factory, type, botData){
-	console.trace('mBuildBotInstructions', type, botData.id)
 	let { instructions={}, } = factory.botTemplate(type)
 	const { buildTemplate=['general'], references=[], replacements=[] } = instructions
 	instructions = buildTemplate
@@ -1445,6 +1448,13 @@ function mBuildBotInstructions(factory, type, botData){
                 break
         }
     })
+	/* external agent abilities */
+	const agentInstructions = botData?.agentInstructions
+		?.flatMap(agent=>agent.instructions?.map(inst=>inst.instruction) ?? [])
+		.join('\n')
+		.trim()
+	if(agentInstructions?.length)
+		instructions += '\nEXTERNAL AGENT CALL ABILITY\nIf member requests information defined in any of the purposes below, call your tool action: `callExternalAgent` with the appropriate `agentId`, `skillId`, and `request` parameters. **note**: request is formulated to get the appropriate answer to the member question. When receiving answer from external agent, include in your response to the member the fact that you queried an external source.\n' + agentInstructions
 	return instructions
 }
 function mBytes(_object){
