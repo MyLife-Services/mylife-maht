@@ -32,6 +32,7 @@
         "default": "ERROR loading preferences, gather interests directly from member",
         "description": "interests are h2 (##) in prefix so that they do not get lost in context window shortening",
         "insert": "## interests",
+        "labelUpdate": "**INTEREST LIST CHANGED**\nNewest identified interests are: ",
         "method": "append-hard",
         "notes": "`append-hard` indicates hard return after `find` match; `name` is variable name in underlying bot-data",
         "value": "interests"
@@ -40,6 +41,7 @@
         "default": "ERROR loading flags, gather flags directly from member",
         "description": "flags are a description of content areas that member wants flagged for reference when included in member content. **note**: .md h2 (##) are used in prefix so that they do not get lost in context window shortening",
         "insert": "## flags",
+        "labelUpdate": "**FLAGS LIST CHANGED**\nNewest identified red flags are: ",
         "method": "append-hard",
         "notes": "`append-hard` indicates hard return after `find` match; `name` is variable name in underlying bot-data",
         "value": "flags"
@@ -49,24 +51,28 @@
       {
         "default": "MyLife Member",
         "description": "member first name",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a new FIRST NAME: ",
         "name": "<-mN->",
         "replacement": "memberFirstName"
       },
       {
         "default": "MyLife Member",
         "description": "member full name",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a new FULL NAME: ",
         "name": "<-mFN->",
         "replacement": "memberFullName"
       },
       {
         "default": "{unknown, find out}",
         "description": "member birthdate",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a newly defined BIRTHDATE: ",
         "name": "<-db->",
         "replacement": "dob"
       },
       {
         "default": "Diary-Bot",
         "description": "bot name",
+        "labelUpdate": "**UPDATE**: My new NAME is: ",
         "name": "<-bN->",
         "replacement": "bot_name"
       }
@@ -83,11 +89,9 @@
     "defaultProvider": "openai",
     "providers":[
         {
-          "id": "pmpt_69cc0502425c8194a8a2749d542b0b9c0ea14c827d874564",
-          "model": "gpt-4.1-mini",
+          "model": "gpt-4o-mini",
           "provider": "openai",
-          "type": "prompt",
-          "version": 4
+          "type": "chat"
         }
     ],
     "variables": [

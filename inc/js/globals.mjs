@@ -11,7 +11,7 @@ const mForbiddenCosmosFields = ['$', '_', ' ', '@', '#',]
 const mForbiddenValues = [undefined, null, NaN]
 const mGuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[4][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i	//	regex for GUID validation
 const mMCPTools = await mParseFunctions('/mcp/tools')
-const mOpenAIBotModel = process.env.OPENAI_MODEL_CORE_BOT ?? 'gpt-4.1-mini'
+const mOpenAIBotModel = process.env.OPENAI_MODEL_CORE_BOT ?? 'gpt-4o-mini'
 const mSchemas = await mLoadSchemas()
 const mUrlRegex = /^(https?:\/\/)?([\w-]+(\.[\w-]+)+)(:[0-9]{1,5})?(\/\S*)?$/
 console.log('<-----Globals module loaded----->')
@@ -92,21 +92,6 @@ class Globals extends EventEmitter {
 			+ delimiter
 			+ sysId
 		return mbr_id
-	}
-	/**
-	 * Get a GPT File Search Tool structure.
-	 * @param {string} vectorstoreId - the vector store id to search.
-	 * @returns {object} - { file_search: { vector_store_ids: [vectorstoreId] } } - the GPT File Search Tool structure.
-	 */
-	getGPTFileSearchToolStructure(vectorstoreId){
-		return {
-			tools: [{ type: 'file_search' }],
-			tool_resources: {
-				file_search: {
-					vector_store_ids: vectorstoreId ? [vectorstoreId] : []
-				}
-			},
-		}
 	}
 	getRegExp(text, isGlobal=false) {
 		if (typeof text !== 'string' || !text.length)

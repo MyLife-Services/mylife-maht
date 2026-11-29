@@ -54,6 +54,7 @@
         "default": "ERROR loading political_values, gather values directly from member",
         "description": "values are h2 (##) in prefix so that they do not get lost in context window shortening",
         "insert": "## political_values",
+        "labelUpdate": "**POLITICAL VALUES CHANGED**\nNewest identified values are: ",
         "method": "append-hard",
         "notes": "`append-hard` indicates hard return after `find` match; `name` is variable name in _bots",
         "value": "political_values"
@@ -63,24 +64,28 @@
       {
         "default": "MyLife Member",
         "description": "member first name",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a new FIRST NAME: ",
         "name": "<-mN->",
         "replacement": "memberFirstName"
       },
       {
         "default": "MyLife Member",
         "description": "member full name",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a new FULL NAME: ",
         "name": "<-mFN->",
         "replacement": "memberName"
       },
       {
         "default": "Values Agent",
         "description": "bot name",
+        "labelUpdate": "**UPDATE**: My new NAME is: ",
         "name": "<-bN->",
         "replacement": "bot_name"
       },
       {
         "default": "{unknown backgrounds, find out}",
         "description": "member backgrounds",
+        "labelUpdate": "**UPDATE**: Members relevant political background information: ",
         "name": "<-backgrounds->",
         "replacement": "backgrounds"
       }
@@ -97,11 +102,9 @@
     "defaultProvider": "openai",
     "providers": [
       {
-        "id": "pmpt_69d09bbabf8481969ef6125a38cb8e8605911b15c824306b",
-        "model": "gpt-4.1-mini",
+        "model": "gpt-4o-mini",
         "provider": "openai",
-        "type": "prompt",
-        "version": 1
+        "type": "chat"
       }
     ],
     "variables": [
