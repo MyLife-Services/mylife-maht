@@ -1,7 +1,6 @@
 /* imports */
 import path from 'path'
 import EventEmitter from 'events'
-import { Marked } from 'marked'
 import { fileURLToPath } from 'url'
 import initRouter from './routes.mjs'
 import { Message, } from './models.mjs'
