@@ -816,7 +816,6 @@ async function mResponse(openai, llmProvider={}, Bot, input, options={}){
                     max_output_tokens,
                     metadata,
                     previous_response_id,
-                    promptVariable,
                 } = options
                 const request = {
                     include: ['web_search_call.action.sources', 'file_search_call.results'],

@@ -179,8 +179,8 @@
   "tools": [
     "callAvatar",
     "changeTitle",
+    "createEntry",
     "getSummary",
-    "itemSummary",
     "updateSummary"
   ],
   "type": "journaler",
