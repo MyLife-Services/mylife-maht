@@ -87,6 +87,8 @@ class LLMServices {
             if(userContent?.length)
                 messages.push({ role: 'user', content: userContent })
             const llmProvider = { model, type: 'completion', }
+            if(parseFloat(model.split('-').filter(item=>item!=='gpt')?.[0])>=5)
+                llmProvider.reasoning_effort = 'none'
             const completion = await mResponse(this.openai, llmProvider, undefined, messages)
             response = completion.choices?.[0]?.message ?? {}
         } catch(error) {
@@ -795,6 +797,7 @@ async function mResponse(openai, llmProvider={}, Bot, input, options={}){
         let response={}
         const { // @stub - provider should bear more rendering
             model=mBaseModel,
+            reasoning_effort,
             type='chat',
         } = llmProvider
         switch(type){
@@ -834,6 +837,8 @@ async function mResponse(openai, llmProvider={}, Bot, input, options={}){
                     if(previous_response_id?.length)
                         request.previous_response_id = previous_response_id
                 }
+                if(reasoning_effort?.length)
+                    request.reasoning = { effort: reasoning_effort }
                 response = await openai.responses.create(request)
                 break
             }
