@@ -14,7 +14,6 @@
       "value": "journaler"
     }
   ],
-  "collectionItemBeing": "entry",
   "greeting": "Hello, <-mN->, I'm your personal journal, and I'm here to help you safely and securely work through your personal thoughts and experiences. Let's get started!",
   "greetings": [
     "Hi, <-mN->! I'm here to help you safely and securely work through your personal thoughts, is there anything particular on your mind today?",
@@ -32,6 +31,7 @@
         "default": "not yet collected",
         "description": "member interests section in prefix to ensure context window",
         "insert": "## interests",
+        "labelUpdate": "**INTEREST LIST CHANGED**\nNewest identified interests are: ",
         "method": "append-hard",
         "notes": "`append-hard` indicates hard return after `find` match; `name` is variable name in `bots`; **note**: cannot use dashes in variable names, make single value",
         "value": "interests"
@@ -40,6 +40,7 @@
         "default": "daily",
         "description": "entry summary frequency",
         "insert": "## entrySummaryFrequency",
+        "labelUpdate": "**ENTRY FREQUENCY CHANGED**\nNewly desired entry frequency is: ",
         "method": "append-hard",
         "notes": "`append-hard` indicates hard return after `find` match; `name` is variable name in `bots`; **note**: cannot use dashes in variable names, make single value",
         "value": "entrySummaryFrequency"
@@ -48,6 +49,7 @@
         "default": "ERROR loading flags, gather flags directly from member",
         "description": "flags are a description of content areas that member wants flagged for reference when included in member content. **note**: .md h2 (##) are used in prefix so that they do not get lost in context window shortening",
         "insert": "## flags",
+        "labelUpdate": "**FLAGS LIST CHANGED**\nNewest identified red flags are: ",
         "method": "append-hard",
         "notes": "`append-hard` indicates hard return after `find` match; `name` is variable name in underlying `bots`; **note**: cannot use dashes in variable names, make single value",
         "value": "flags"
@@ -57,24 +59,28 @@
       {
         "default": "MyLife Member",
         "description": "member first name",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a new FIRST NAME: ",
         "name": "<-mN->",
         "replacement": "memberFirstName"
       },
       {
         "default": "MyLife Member",
         "description": "member full name",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a new FULL NAME: ",
         "name": "<-mFN->",
         "replacement": "memberFullName"
       },
       {
         "default": "{unknown, find out}",
         "description": "member birthdate",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a newly defined BIRTHDATE: ",
         "name": "<-db->",
         "replacement": "dob"
       },
       {
         "default": "Journal-Bot",
         "description": "bot name",
+        "labelUpdate": "**UPDATE**: My new NAME is: ",
         "name": "<-bN->",
         "replacement": "bot_name"
       }
@@ -90,11 +96,9 @@
     "defaultProvider": "openai",
     "providers":[
         {
-          "id": "pmpt_69cbfdb314e48193baf5b9ce1965c8470f4d5b33fd22970d",
-          "model": "gpt-4.1-mini",
+          "model": "gpt-4o-mini",
           "provider": "openai",
-          "type": "prompt",
-          "version": 10
+          "type": "chat"
         }
     ],
     "variables": [
@@ -175,8 +179,8 @@
   "tools": [
     "callAvatar",
     "changeTitle",
+    "createEntry",
     "getSummary",
-    "itemSummary",
     "updateSummary"
   ],
   "type": "journaler",

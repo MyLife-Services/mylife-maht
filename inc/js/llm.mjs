@@ -3,19 +3,28 @@ import { a2aExternalRequest, } from './controllers/a2a-functions.mjs'
 import { mcpCall, } from './controllers/mcp-functions.mjs'
 /* module constants */
 const {
+    OPENAI_API_CHAT_TIMEOUT,
     OPENAI_API_KEY: mOpenaiKey,
     OPENAI_BASE_URL: mBasePath,
+    OPENAI_COMPACTION_THRESHOLD,
+	OPENAI_EXCHANGE_FIDELITY,
     OPENAI_MAX_INSTRUCTIONS_LENGTH,
+    OPENAI_MAX_OUTPUT_TOKENS,
+    OPENAI_MODEL_CORE_BOT: mBaseModel='gpt-4o-mini',
     OPENAI_ORG_KEY: mOrganizationKey,
-    OPENAI_API_CHAT_RESPONSE_PING_INTERVAL,
-    OPENAI_API_CHAT_TIMEOUT,
+    OPENAI_API_VERSION: mOpenAIApiVersion = '7.62.0',
 } = process.env
 const mDefaultLLMProvider = 'openai',
-    mMaxInstructionsLength = parseInt(OPENAI_MAX_INSTRUCTIONS_LENGTH) ?? 256000,
-    mPingIntervalMs = parseInt(OPENAI_API_CHAT_RESPONSE_PING_INTERVAL) ?? 890,
-    mTimeoutMs = parseInt(OPENAI_API_CHAT_TIMEOUT) ?? 55000
+    mCompactionThreshold = parseInt(OPENAI_COMPACTION_THRESHOLD) || 100,
+    mExchangeFidelity = parseInt(OPENAI_EXCHANGE_FIDELITY) || 15,
+    mIgnoredItemTypes = new Set(['reasoning', 'compaction', 'file_search_call', 'web_search_call', 'image_generation_call', 'code_interpreter_call', 'mcp_call', 'mcp_list_tools', 'mcp_approval_request', 'mcp_approval_response', 'computer_call', 'computer_call_output', 'local_shell_call', 'local_shell_call_output', 'shell_call', 'shell_call_output', 'apply_patch_call', 'apply_patch_call_output', 'tool_search_call', 'tool_search_output', 'additional_tools', 'configuration_update', 'program', 'program_output', 'custom_tool_call', 'custom_tool_call_output',]),
+    mMaxInstructionsLength = parseInt(OPENAI_MAX_INSTRUCTIONS_LENGTH) || 256000, // note: `??` does not parse NaN
+    mMaxOutputTokens = parseInt(OPENAI_MAX_OUTPUT_TOKENS) || 10240,
+    mMaxConversationItemBatchSize = 20,
+    mTimeoutMs = parseInt(OPENAI_API_CHAT_TIMEOUT) || 55000,
+    mUnknownItemTypes = new Set()
 /* class definition */
-/**
+/** conversationModernize
  * LLM Services class.
  * @todo - rather than passing factory in run, pass avatar
  * @todo - convert run to streaming as defined in @documentation
@@ -37,45 +46,64 @@ class LLMServices {
         this.#llmProviders.push(
             new OpenAI({
                 apiKey,
-                basePath: mBasePath,
-                organizationId: orgKey,
-                timeoutMs: mTimeoutMs,
+                baseURL: mBasePath,
+                organization: orgKey,
+                timeout: mTimeoutMs,
             }))
     }
     /* public methods */
     /**
+     * Appends a superseding `system` message to an existing conversation, used when bot instructions change mid-conversation (e.g., bot_name).
+     * @param {String} conversation_id - OpenAI conversation id (`conv_`)
+     * @param {String} updates - The complete, current instructions
+     * @returns {Promise<boolean>} - `true` if appended
+     */
+    async addSystemMessage(conversation_id, updates){
+        if(!conversation_id?.startsWith('conv_') || !updates?.length)
+            return false
+        const text = `SYSTEM UPDATE: This data supersedes previous data of its kind.\n${ updates }`
+        await this.openai.conversations.items.create(conversation_id, {
+            items: [{
+                content: [{ text: text.slice(0, mMaxInstructionsLength), type: 'input_text', }],
+                role: 'system',
+                type: 'message',
+            }],
+        })
+        return true
+    }
+    /**
      * One-shot chat completion without conversation/thread overhead. [API documentation](https://developers.openai.com/api/reference/typescript/resources/chat/subresources/completions/methods/create)
      * @param {string} systemInstruction - System-level instruction for the model
      * @param {string} userContent - User content to process
-     * @param {string} [model='gpt-3.5-turbo'] - Model to use
+     * @param {string} model - Model to use, default `mBaseModel`
      * @returns {Promise<object|undefined>} - The assistant's response first choice `message`, or `undefined` on error { annotations, content, refusal, role, }
      */
-    async chatCompletion(systemInstruction, userContent, model='gpt-3.5-turbo'){
+    async chatCompletion(systemInstruction, userContent, model=mBaseModel){
+        let response={}
         try {
             const messages = []
             if(systemInstruction?.length)
                 messages.push({ role: 'system', content: systemInstruction })
             if(userContent?.length)
                 messages.push({ role: 'user', content: userContent })
-            const completion = await this.openai.chat.completions.create({
-                model,
-                messages,
-            })
-            return completion.choices?.[0]?.message
+            const llmProvider = { model, type: 'completion', }
+            const completion = await mResponse(this.openai, llmProvider, undefined, messages)
+            response = completion.choices?.[0]?.message ?? {}
         } catch(error) {
             console.error('LLMServices::chatCompletion()::error', error)
-            return undefined
         }
+        return response
     }
     /**
      * Gets or creates (if no conversation_id) a new OpenAI conversation, previously thread().
      * @param {string} conversation_id - conversation id
-     * @param {string} message - array of messages (optional)
-     * @param {object} metadata - metadata object (optional)
+     * @param {Bot} Bot - Required for Conversation creation
+     * @param {string} messages - array of messages (optional)
+     * @param {object} options - modernization options (optional) { compactionThreshold: integer, exchangeFidelty: integer, forceNew: boolean, metadata: object, }
      * @returns {Promise<Object>} - openai conversation object
      */
-    async conversation(conversation_id, messages=[], metadata){
-        const conversation = await mConversation(this.openai, conversation_id, messages, metadata)
+    async conversation(conversation_id, Bot, messages=[], options={}){
+        const conversation = await mConversation(this.openai, conversation_id, Bot, messages, options)
         return conversation
     }
     /**
@@ -151,30 +179,17 @@ class LLMServices {
      * @documentation [Handling function calls](https://platform.openai.com/docs/guides/function-calling#handling-function-calls)
      * @param {string} conversation_id - Conversation id (from thread id)
      * @param {string} llmProvider - LLM provider object: { *id, model, provider, *type, variables, version, }
-     * @param {string} input - Member input text
+     * @param {string} input - Member input text, message strings, or system instructions array (limit 20 max)
      * @param {AgentFactory} factory - Avatar Factory object to process request
      * @param {Avatar} Avatar - Avatar object
+     * @param {Bot} Bot - The active and correct Bot object
+     * @param {string} previous_response_id - The previous response id to associate with this request (optional)
      * @returns {Promise<Object[]>} - Array of openai `message` objects
      */
-    async getLLMResponse(conversation_id, llmProvider, input, factory, Avatar){
+    async getLLMResponse(conversation_id, llmProvider, input, factory, Avatar, Bot, previous_response_id){
         if(llmProvider.provider!=='openai')
             throw new Error(`LLM provider ${ llmProvider.provider ?? 'unknown' } not supported.`)
-        let prompt = {}
-        switch(llmProvider?.type){
-            case 'prompt':
-                prompt.id = llmProvider.id
-                const promptVariables = Array.isArray(llmProvider?.variables)
-                    ? Object.fromEntries(llmProvider.variables.map(v => [v.toLowerCase(), Avatar.promptVariable(v)]))
-                    : llmProvider?.variables
-                if(promptVariables)
-                    prompt.variables = promptVariables
-                break
-            case 'assistant':
-                throw new Error('LLMServices::getLLMResponse()::error - assistant type LLM provision is deprecated.')
-            default:
-                throw new Error(`LLM provider type ${ llmProvider?.type } not recognized by system.`)
-        }
-        // clean input - requiring arrays to be flattened
+        Bot ??= Avatar.activeBot
         if(Array.isArray(input))
             input.forEach(item=>{
                 Object.keys(item).forEach(key=>{
@@ -182,9 +197,29 @@ class LLMServices {
                         item[key] = JSON.stringify(item[key])
                 })
             })
-        conversation_id ??= ( await mConversation(this.openai, undefined, input) ).id
-        const response = await mResponse(this.openai, conversation_id, prompt, input)
-        const { completed_at, created_at, error, id: response_id, incomplete_details, metadata, model, output, output_text, prompt: _prompt, status, temperature, tools, top_p, usage, } = response
+        const options = {
+            conversation_id,
+            max_output_tokens: Bot?.maxOutputTokens ?? mMaxOutputTokens,
+            metadata: {},
+            previous_response_id,
+            promptVariable: Avatar.promptVariable.bind(Avatar),
+        }
+        const response = await mResponse(this.openai, llmProvider, Bot, input, options)
+        const {
+            completed_at,
+            created_at,
+            error,
+            id: response_id,
+            incomplete_details,
+            metadata,
+            output,
+            output_text,
+            status,
+            temperature,
+            tools,
+            top_p,
+            usage,
+        } = response
         const llmMessages = []
         switch(status){
             case 'completed':
@@ -235,7 +270,7 @@ class LLMServices {
                                 await mCallDelete(this.openai, conversation_id, response_id, deleteCalls, true)
                                 return false
                             }
-                            return await this.getLLMResponse(conversation_id, llmProvider, toolResponses, factory, Avatar)
+                            return await this.getLLMResponse(conversation_id, llmProvider, toolResponses, factory, Avatar, Bot, conversation_id?.length ? undefined : response_id) // recursive call to process tool responses
                         }
                         default: {
                             console.log(response_id, `getLLMResponse()::total_tokens: ${ usage.total_tokens }, output_tokens: ${ usage.output_tokens }`)
@@ -354,19 +389,19 @@ async function mCallDelete(openai, conversation_id, response_id, call_ids, delet
  * Gets or creates OpenAI conversation. Originally written as thread, but now deprecating.
  * @param {OpenAI} openai - OpenAI object
  * @param {string} conversation_id - conversation id
+ * @param {Bot} Bot - Required for Conversation creation
  * @param {Object[]|string} messages - message(s) (optional)
- * @param {object} metadata - metadata object (optional)
+ * @param {object} options - modernization options (optional) { compactionThreshold: integer, exchangeFidelty: integer, forceNew: boolean, metadata: object, }
  * @returns {object} - OpenAI `conversation` object
  */
-async function mConversation(openai, conversation_id, messages, metadata){
+async function mConversation(openai, conversation_id, Bot, messages=[], options={}){
+    options.metadata ??= {}
+    const { metadata, } = options
     let conversation
-    if(conversation_id?.length)
-        conversation = conversation_id.startsWith('thread_')
-            ? await mConvertThreadToConversation(openai, conversation_id, metadata)
-            : await openai.conversations.retrieve(conversation_id)
-    else
-        conversation = await openai.conversations.create({ metadata, })
-    if(conversation?.id && messages?.length){ // seed message(s)
+    metadata.botId ??= Bot?.id
+    metadata.mbrId ??= Bot?.mbr_id
+    conversation = await mConversationModernize(openai, conversation_id, Bot, options)
+    if(conversation?.id && messages?.length){ // additional seed message(s)
         const items = typeof messages==='string'
             ? [{
                 type: "message",
@@ -376,10 +411,73 @@ async function mConversation(openai, conversation_id, messages, metadata){
             : Array.isArray(messages)
                 ? messages
                 : []
-        if(items.length)
-            await openai.conversations.items.create(conversation.id, { items })
+        for(let i=0; i<items.length; i+=mMaxConversationItemBatchSize){
+            const batch = items.slice(i, i + mMaxConversationItemBatchSize)
+            await openai.conversations.items.create(conversation.id, { items: batch, })
+        }
     }
     return conversation
+}
+/**
+ * Compacts a conversation for recreation according to options.
+ * @param {Bot} Bot - Bot to perform message summarization
+ * @param {Object[]} messages - Array of OpenAI InputItems
+ * @param {object} options - Options for compaction { compactionThreshold=mCompactionThreshold, exchangeFidelity=mExchangeFidelity, }
+ * @returns {Promise<Object[]>} - Array of OpenAI Input Items
+ */
+async function mConversationCompaction(Bot, messages, options){
+    const items = []
+    const { compactionThreshold=mCompactionThreshold, exchangeFidelity=mExchangeFidelity, } = options
+    const { llmProvider: { provider, }} = Bot
+    /* exchange fidelity */
+    if(messages.some(m=>m?.role==='user')){ // no user interaction requires no other inclusions
+        let splitIndex = 0,
+            userTurns = 0
+        for(let i = messages.length - 1; i >= 0; i--){
+            if(messages[i].role==='user' && ++userTurns===exchangeFidelity){
+                splitIndex = i
+                break
+            }
+        }
+        const fidelityLow = messages.slice(0, splitIndex) // → compact || summarize
+            .filter(m=>m.type==='message')
+        const fidelityHigh = messages.slice(splitIndex) // → verbatim
+        /* transcription */
+        if(fidelityLow.length){
+            let transcriptIndex = 0,
+                userTurns = 0
+            for(let i = fidelityLow.length - 1; i >= 0; i--){
+                if(fidelityLow[i].role==='user' && ++userTurns===compactionThreshold){
+                    transcriptIndex = i
+                    break
+                }
+            }
+            const fidelitySummary = fidelityLow.slice(0, transcriptIndex) // → LLM summary
+            const fidelityTranscript = fidelityLow.slice(transcriptIndex) // → flat text
+            const transcript = `Transcript of historical exchanges${ fidelitySummary.length ? ' (after summarized content)' : '' }\n`
+                + mMessagesTranscript(provider, fidelityTranscript)
+            const transcriptMessage = {
+                content: transcript,
+                role: 'assistant',
+                type: 'message',
+            }
+            if(fidelitySummary.length){
+                const summary = await Bot.summarizeMessages(mMessagesTranscript(provider, fidelitySummary))
+                if(summary?.length){
+                    const summaryMessage = {
+                        content: summary,
+                        role: 'assistant',
+                        type: 'message',
+                    }
+                    items.push(summaryMessage)
+                }
+            }
+            items.push(transcriptMessage)
+        }
+        /* summary */
+        items.push(...fidelityHigh)
+    }
+    return items
 }
 /**
  * Deletes an OpenAI conversation.
@@ -390,7 +488,11 @@ async function mConversation(openai, conversation_id, messages, metadata){
 async function mConversationDelete(openai, conversation_id){
     let deletedConversation
     try {
-        deletedConversation = await openai.conversations.delete(conversation_id)
+        if(!conversation_id?.length)
+            throw new Error('No conversation_id provided')
+        deletedConversation = conversation_id.startsWith('thread_')
+            ? await openai.beta.threads.delete(conversation_id)
+            : await openai.conversations.delete(conversation_id)
     } catch (error) {
         if(error.name==='PermissionDeniedError')
             console.error(`Permission denied to delete conversation: ${ conversation_id }`)
@@ -401,48 +503,151 @@ async function mConversationDelete(openai, conversation_id){
     return deletedConversation
 }
 /**
- * Gets or creates OpenAI conversation. Originally written as thread, but now deprecating.
+ * Converts an OpenAI message API return content to an input-able format.
+ * @param {object} item - the OpenAI object that defines the message or function call
+ * @returns {object|undefined} - trimmed object for input through OpenAI API. Message: `{ detail, file_id, image_url, role, text, *type, }`; Function: `{ arguments, *call_id, name, output, *type, }`
+ */
+function mConversationInputItem(item){
+    if(!item || typeof item!=='object')
+        return
+    const { arguments: _arguments, call_id, content=[], name, output, role, type, } = item
+    let inputItem
+    switch(type){
+        case 'message': {
+            // ignores: refusal, computer_screenshot, summary_text, reasoning_text
+            if(!content?.length || !role?.length)
+                return
+            const contents = content
+                .map(_item=>{
+                    const { detail='auto', file_id, image_url, text, type: _type, } = _item
+                    switch(_type){
+                        case 'input_text':
+                        case 'output_text':
+                            if(text?.length)
+                                return { type: _type, text, }
+                            break
+                        case 'input_image':
+                            if(file_id?.length)
+                                return { detail, file_id, type: _type, }
+                            if(image_url?.length)
+                                return { detail, image_url, type: _type, }
+                            break
+                        case 'text':
+                            if(text?.length)
+                                return { type: role==='assistant' ? 'output_text' : 'input_text', text, }
+                            break
+                    }
+                })
+                .filter(Boolean)
+            if(contents?.length)
+                inputItem = {
+                    content: contents,
+                    role,
+                    type,
+                }
+            break
+        }
+        case 'function_call':
+            if(call_id?.length && name?.length)
+                inputItem = {
+                    arguments: _arguments ?? '{}',
+                    call_id,
+                    name,
+                    type,
+                }
+            break
+        case 'function_call_output':
+            if(call_id?.length && output?.length)
+                inputItem = {
+                    call_id,
+                    output,
+                    type,
+                }
+            break
+        default:
+            if(!mIgnoredItemTypes.has(type) && !mUnknownItemTypes.has(type)){
+                mUnknownItemTypes.add(type)
+                console.warn('LLMServices::mConversationInputItem()::unrecognized item type, skipped', type)
+            }
+            break
+    }
+    return inputItem
+}
+/**
+ * Ensures modernization of OpenAI conversation.
  * @param {OpenAI} openai - openai object
  * @param {string} conversation_id - conversation id
- * @param {object} metadata - metadata object (optional)
- * @returns {object} - openai `conversation` object
+ * @param {Bot} Bot - Required for Conversation creation
+ * @param {object} options - modernization options (optional) { compactionThreshold: integer, deleteSource: boolean, exchangeFidelty: integer, forceNew: boolean, metadata: object, }
+ * @returns {Promise<object>} - openai `conversation` object
  */
-async function mConvertThreadToConversation(openai, conversation_id, metadata={}){
-    metadata.thread_id = conversation_id
-    const conversation = await openai.conversations.create({ metadata, }),
-        messages = []
-    if(!conversation?.id)
-        throw new Error(`Failed to create conversation for thread ${ conversation_id }`, metadata)
-    try {
-        for await (const message of openai.beta.threads.messages.list(conversation_id, { limit: 100, order: "asc" }))
-            messages.push(message)
-        const items = messages.map((m)=>{
-            const content = m.content.flatMap((c)=>{
-                switch (c.type) {
-                    case "text":
-                        return [{ type: m.role === "user" ? "input_text" : "output_text", text: c.text.value }]
-                    case "image_url":
-                        return [{ type: "input_image", image_url: c.image_url.url, detail: c.image_url.detail }]
-                    default:
-                        return []
-                }
-            })
-            return { role: m.role, content }
-        })
-        const batchSizeMax = 20
-        for (let i = 0; i < items.length; i += batchSizeMax){
-            const batch = items.slice(i, i + batchSizeMax)
-            await openai.conversations.items.create(conversation.id, { items: batch })
+async function mConversationModernize(openai, conversation_id, Bot, options={}){
+    const items = []
+    const {
+        compactionThreshold,
+        exchangeFidelity,
+        metadata = {},
+    } = options
+    let conversation
+    let {
+        deleteSource = true,
+        forceNew = false,  
+    } = options
+    if(conversation_id?.startsWith('conv_')){
+        try {
+            conversation = await openai.conversations.retrieve(conversation_id)
+        } catch(error){
+            if(error?.status!==404)
+                throw error
+            metadata.previousConversationId = conversation_id
+            forceNew = true
+            deleteSource = false
+            console.warn('LLMServices::mConversationModernize()::conversation not found, recreating', conversation_id)
         }
-        console.warn(`mConversation()::${ conversation_id } is deprecated, converted to ${ conversation.id }`)
-    } catch(error) {
-        console.error(`ERROR converting thread content from ${ conversation_id } to conversation ${ conversation.id }`, error.name, error.message, metadata)
     }
+    const versionStamp = conversation?.metadata?.chatVersion
+    const botVersionStamp = conversation?.metadata?.botVersion
+    const botVersionStale = botVersionStamp?.length && botVersionStamp!==Bot.botVersion
+    if(!forceNew && !botVersionStale && mConversationVersionCheck(versionStamp, mOpenAIApiVersion)) // conversation already modern (enough)
+        return conversation
+    const instructions = Bot?.instructionsCurrent?.slice(0, mMaxInstructionsLength)
+    if(!instructions?.length)
+        throw new Error(`Intelligence (id: ${ Bot.id }, name: ${ Bot.name }, type: ${ Bot.type}) has no processing instructions or context`)
+    const collection = await Bot?.collectionItemListing()
+    /* seedMessages **note**: items are messages, content needs to be array of objects OR a string */
+    metadata.botVersion = Bot.botVersion
+    metadata.chatVersion = mOpenAIApiVersion
+    items.push({ type: 'message', role: 'system', content: instructions, })
+    if(collection?.trim()?.length)
+        items.push({ type: 'message', role: 'developer', content: collection, }) // collection item ids and titles
+    /* raw messages */
+    const messages = (await mMessages(openai, conversation_id, undefined, 'asc'))
+        .filter(message=>message?.role!=='system' && message?.role!=='developer')
+        .map(message=>mConversationInputItem(message))
+        .filter(Boolean)
+    const history = await mConversationCompaction(Bot, messages, { compactionThreshold, exchangeFidelity, })
+    items.push(...history)
+    conversation = await openai.conversations.create({ items: items.slice(0, mMaxConversationItemBatchSize), metadata, })
+    for(let i=mMaxConversationItemBatchSize; i<items.length; i+=mMaxConversationItemBatchSize){
+        const batch = items.slice(i, i + mMaxConversationItemBatchSize)
+        await openai.conversations.items.create(conversation.id, { items: batch, })
+    }
+    if(deleteSource && conversation_id?.length)
+        await mConversationDelete(openai, conversation_id)
     return conversation
 }
 /**
+ * Checks version, and returns true if conversation is modern, false if needs modernization. Note that minor version changes are not considered necessary to adjust conversation, but major version changes are.
+ * @param {string} conversationVersion - Conversation version from conversation metadata
+ * @param {string} currentVersion - Current conversation version, defaults to `mOpenAIApiVersion`
+ * @returns {boolean} - true if conversation is modern, false if needs modernization
+ */
+function mConversationVersionCheck(conversationVersion, currentVersion=mOpenAIApiVersion){
+    return conversationVersion===currentVersion || (conversationVersion && currentVersion && conversationVersion.split('.')[0] === currentVersion.split('.')[0])
+}
+/**
  * Converts tool response to a sanitized format for LLM response generation. This is required as tools can return a variety of content, but LLM response generation requires a consistent format.
- * @param {object} llmProvider - LLM provider object
+ * @param {object} llmProvider - LLM provider object { *model, *provider, *type, variables, version, }
  * @param {object} toolResponse - The MyLife response from the tool function call
  * @param {object} providerOptions - Additional options for specific LLM providers, such as call_id
  * @returns {object} - Sanitized tool response in expected format for LLM response generation
@@ -480,25 +685,48 @@ function mConvertToolResponse(llmProvider, toolResponse, providerOptions={}){
  * @async
  * @param {OpenAI} openai - openai object
  * @param {string} conversation_id - conversation id
- * @param {string} msg_id - message id, returns specific message (optional)
- * @returns {object} openai `message` object
+ * @param {string} msg_id - message id, returns specific message (optional) **note**: documentation is currently (20261123) wrong in OpenAI documentation where conversation_id is **not** in params
+ * @param {string} order - order of messages, 'asc' or 'desc' (optional, default 'desc')
+ * @returns {Promise<array>} - Array of openai `message` objects
  */
-async function mMessages(openai, conversation_id, msg_id){
-    if(msg_id?.length)
-        return await openai.conversations.items.retrieve(conversation_id, msg_id)
+async function mMessages(openai, conversation_id, msg_id, order='desc'){
     const items = []
-    let after = undefined,
-        has_more = true
-    while(has_more){
-        const page = await openai.conversations.items.list(
-            conversation_id,
-            { after, limit: 100, }
-        )
-        items.push(...(page.data ?? []))
-        has_more = page.has_more ?? false
-        after = page.last_id ?? undefined
-        if(!after)
-            break
+    if(msg_id?.length)
+        items.push(await openai.conversations.items.retrieve(msg_id, { conversation_id, }))
+    else if(conversation_id?.length){ // historical, deprecated threads
+        if(conversation_id.startsWith('thread_'))
+            for await (const m of openai.beta.threads.messages.list(conversation_id, { limit: 100, order, })){
+                if(!Array.isArray(m?.content) || !m.content.length)
+                    continue
+                const content = [],
+                    isUser = m.role==='user',
+                    message = { role: m.role, type: 'message', }
+                for(const c of m.content){
+                    switch(c?.type){
+                        case 'text':
+                            if(c.text?.value?.length)
+                                content.push({ type: (isUser ? 'input_' : 'output_') + 'text', text: c.text.value })
+                            break
+                        case 'image_url':
+                            if(isUser && c.image_url?.url?.length)
+                                content.push({ type: 'input_image', image_url: c.image_url.url, detail: c.image_url?.detail ?? 'auto', })
+                            break
+                        case 'image_file':
+                            if(isUser && c.image_file?.file_id?.length)
+                                content.push({ type: 'input_image', file_id: c.image_file.file_id, detail: c.image_file?.detail ?? 'auto', })
+                            break
+                        default:
+                            break
+                    }
+                }
+                if(!content.length)
+                    continue
+                message.content = content
+                items.push(message)
+            }
+        else if(conversation_id.startsWith('conv_'))
+            for await (const message of openai.conversations.items.list(conversation_id, { limit: 100, order, }))
+                items.push(message)
     }
     return items
 }
@@ -513,6 +741,7 @@ async function mMessages(openai, conversation_id, msg_id){
 function mMessageConvert(provider, message, response_id){
     let messageConverted = {}
     switch(provider){
+        case 'openai':
         default:
             if(typeof message==='string'){
                 messageConverted.content = { text: message, type: 'input_text', }
@@ -528,28 +757,95 @@ function mMessageConvert(provider, message, response_id){
     return messageConverted
 }
 /**
+ * Consumes an array of messages and returns a string transcript.
+ * @modular
+ * @stub - include multiple providers
+ * @param {String} provider - LLM Provider
+ * @param {Object[]} messages - Array of messages to generate flat transcript
+ * @returns {String} - The complete transcript based on messages
+ */
+function mMessagesTranscript(provider, messages){
+    let transcript = messages
+        .filter(m=>m?.role === 'user' || m?.role === 'assistant')
+        .map(m=>{
+            const role = m?.role
+            if(role?.length && m?.content?.length){
+                const text = m.content
+                    .filter(c=>c.text?.length)
+                    .map(c=>c.text)
+                    .join('\n')
+                if(text?.length)
+                    return `**${ role }**: ${ text }`
+            }
+        })
+        .filter(Boolean)
+        .join('\n')
+    return transcript
+}
+/**
  * Creates an OpenAI request with member input. Appends to Conversation in OpenAI.
  * @param {OpenAI} openai - openai object
- * @param {string} conversation_id - Conversation id (from thread id)
- * @param {object} prompt  - Prompt id in OpenAI (from assistant id)
+ * @param {object} llmProvider - LLM provider object
+ * @param {Bot} Bot - The requested Bot object
  * @param {string|object[]} input - Member input text, be it one message or multiple (=JSON.stringify())
- * @param {object} metadata - Metadata object to send with request (optional)
- * @param {string} instructionOverride - String to override default instruction in prompt for this response generation (optional)
- * @param {number} max_output_tokens - Max output tokens for response (optional, default: 10240)
+ * @param {object} options - Request options (optional) `{ conversation_id, max_output_tokens, metadata, promptVariable, }`
  * @returns {object} - [openai `response` object](https://platform.openai.com/docs/api-reference/responses/object?lang=javascript)
  */
-async function mResponse(openai, conversation_id, prompt, input, metadata, instructionOverride, max_output_tokens=10240){
-    const request = {
-        conversation: conversation_id,
-        include: ['web_search_call.action.sources', 'file_search_call.results'],
-        input,
-        max_output_tokens,
-        metadata,
-        prompt,
-    }
-    if(instructionOverride?.length)
-        request.instructions = instructionOverride
-    const response = await openai.responses.create(request)
+async function mResponse(openai, llmProvider={}, Bot, input, options={}){
+        let response={}
+        const { // @stub - provider should bear more rendering
+            model=mBaseModel,
+            type='chat',
+        } = llmProvider
+        switch(type){
+            case 'assistant':
+                throw new Error('LLMServices::getLLMResponse()::error - assistant type LLM provision is deprecated.')
+            case 'prompt':
+/* Original prompt code, if required to revive
+                prompt.id = llmProvider.id
+                const promptVariables = Array.isArray(llmProvider?.variables) && typeof promptVariable==='function'
+                    ? Object.fromEntries(llmProvider.variables.map(v => [v.toLowerCase(), promptVariable(v, Bot)]))
+                    : llmProvider?.variables
+                if(promptVariables)
+                    prompt.variables = promptVariables
+*/
+                console.warn('OpenAI will be deprecating `pronpt` objects on 2026-11-30; ensure that this protocol is no longer referenced by system intelligence instructions')
+            case 'chat': {
+                const {
+                    conversation_id,
+                    max_output_tokens,
+                    metadata,
+                    previous_response_id,
+                } = options
+                const request = {
+                    include: ['web_search_call.action.sources', 'file_search_call.results'],
+                    input,
+                    max_output_tokens,
+                    metadata,
+                    model,
+                }
+                const tools = Bot.tools
+                if(conversation_id?.length)
+                    request.conversation = conversation_id
+                if(tools.length)
+                    request.tools = tools
+                if(!conversation_id?.length){
+                    request.instructions = Bot?.instructionsCurrent?.slice(0, mMaxInstructionsLength)
+                    if(previous_response_id?.length)
+                        request.previous_response_id = previous_response_id
+                }
+                response = await openai.responses.create(request)
+                break
+            }
+            case 'completion': // chat completion
+                response = await openai.chat.completions.create({
+                    messages: input,
+                    model,
+                })
+                break
+            default:
+                throw new Error(`LLM provider type ${ type } not recognized by system.`)
+        }
     return response
 }
 async function mResponseDelete(openai, response_id){

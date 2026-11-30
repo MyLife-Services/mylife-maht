@@ -1320,10 +1320,11 @@ class Avatar extends EventEmitter {
     /**
      * Cascade search for variable through: bot => botAgent => Avatar => factory => factory.core; returns string even if complex object found.
      * @param {string} variable - Prompt variable name
+     * @param {Bot} Bot - The Bot instance to search first, defaults to active bot
      * @returns {string} - The prompt variable value
      */
-    promptVariable(variable){
-        return this.#botAgent.promptVariable(variable)
+    promptVariable(variable, Bot=this.activeBot){
+        return this.#botAgent.promptVariable(variable, Bot)
     }
     /**
      * Register a candidate in database.
@@ -1416,7 +1417,7 @@ class Avatar extends EventEmitter {
     /**
      * Activate a specific Bot.
      * @param {Guid} botId - The bot id
-     * @returns {object} - Activated Response object: { id, greeting, success, version, versionUpdate, }
+     * @returns {object} - Activated Response object: { id, greeting, success, version, }
      */
     async setActiveBot(botId){
         const dynamic = false
@@ -1559,16 +1560,6 @@ class Avatar extends EventEmitter {
      */
     async updateBot(botData){
         const Bot = await this.#botAgent.updateBot(botData)
-        return Bot.bot
-    }
-    /**
-     * Update instructions for bot-assistant based on type. Default updates all LLM pertinent properties.
-     * @param {string} id - The id of bot to update
-     * @param {boolean} migrateThread - Whether to migrate the thread to the new bot, defaults to `true`
-     * @returns {object} - The updated bot object
-     */
-    async updateBotInstructions(botId=this.activeBot.id){
-        const Bot = await this.#botAgent.updateBotInstructions(botId)
         return Bot.bot
     }
     /**
@@ -1728,7 +1719,7 @@ class Avatar extends EventEmitter {
     }
     /**
      * Set the experiences lived.
-     * @param {array} livedExperiences - The new experiences lived.
+     * @param {Array} livedExperiences - The new experiences lived.
      * @returns {void}
      */
     set experiencesLived(livedExperiences){
@@ -2466,7 +2457,7 @@ class Q extends Avatar {
      */
     async obscure(mbr_id, iid){
         const botFactory = await this.avatarProxy(mbr_id)
-        const updatedSummary = await botFactory.obscure(iid)
+        const updatedSummary = await botFactory.obscure(iid, this)
         return updatedSummary
     }
     /* overload rejections */

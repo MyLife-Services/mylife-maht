@@ -4,17 +4,17 @@ import { standardizeA2ACard, } from '../../controllers/a2a-functions.mjs'
 /* module constants */
 const {
 	OPENAI_MAHT_GPT_OVERRIDE: mBotIdOverride,
-	OPENAI_COMPACTION_THRESHOLD,
-	OPENAI_EXCHANGE_FIDELITY,
+	SYSTEM_COMPACTION_THRESHOLD,
+	SYSTEM_EXCHANGE_FIDELITY,
 } = process.env
-const mCompactionThreshold = parseInt(OPENAI_COMPACTION_THRESHOLD) ?? 50,
-	mDefaultBotTypeArray = ['personal-avatar', 'avatar'],
+const mCompactionThreshold=parseInt(SYSTEM_COMPACTION_THRESHOLD) || 100,
+	mDefaultBotTypeArray = [ 'avatar', 'personal-avatar', 'system-avatar'],
 	mDefaultBotType = mDefaultBotTypeArray[0],
 	mDefaultGreeting = 'avatar', // greeting routine
 	mDefaultGreetings = ['Welcome to MyLife! I am here to help you!'],
 	mDefaultIcon = 'default.png',
 	mDefaultTeam = 'memory',
-	mExchangeFidelity = parseInt(OPENAI_EXCHANGE_FIDELITY) ?? 10,
+	mExchangeFidelity = parseInt(SYSTEM_EXCHANGE_FIDELITY) || 10,
 	mProxyChatTypes = ['chat', 'conversation', 'converse',],
 	mRequiredBotTypes = ['personal-avatar']
 /* classes */
@@ -35,26 +35,32 @@ class Bot {
 	#greetingRoutine
 	#greetings
 	#icon
-	#instructionNodes = new Set()
+	#id
+	#instructionNodes
 	#llm
 	#llmProvider
-	#mcpTools = []
+	#mcpTools=[]
 	#retirable
+	#toolOptions={}
+	#toolsOverride=[]
 	#type
 	constructor(botData, llm, factory){
+		const { agentInstructions=[], feedback=[], greeting=mDefaultGreeting, greetings=mDefaultGreetings, icon, id, llmProvider, llmProviders: { defaultProvider='openai', providers=[], variables=[], }={}, name, unaccessed, retirable, toolOptions={}, tools, toolsOverride=[], type=mDefaultBotType, version, ..._botData } = botData
+		if(!id)
+			throw new Error('Bot cannot be created, no id present')
 		this.#factory = factory
 		this.#llm = llm
-		const { agentInstructions=[], feedback=[], greeting=mDefaultGreeting, greetings=mDefaultGreetings, icon, llmProvider, llmProviders: { defaultProvider='openai', providers=[], variables=[], }={}, name, unaccessed, retirable, type=mDefaultBotType, ..._botData } = botData
 		const { buttons, options, ...__botData } = _botData // remove additional unwriteable nodes from botData)
 		this.#agentInstructions = agentInstructions
 		this.#documentName = name
 		this.#feedback = feedback
 		this.#firstAccess = unaccessed
 		this.#greetings = greetings
+		this.#id = id
 		this.#type = type
 		this.#greetingRoutine = this.#type.replace('personal-', '')
-		this.#llmProvider = providers.find(provider=>provider.provider===(llmProvider ?? defaultProvider))
-			?? providers?.[0]
+		this.#instructionNodes = this.#factory.botInstructionNodes(type)
+		this.#llmProvider = providers.find(provider=>provider.provider===(defaultProvider ?? llmProvider))
 			?? factory.botLLMProvider(this.#type)
 			?? {}
 		this.#llmProvider.variables = [
@@ -74,9 +80,12 @@ class Bot {
 			?? this.#factory.botIcon(this.#type)
 			?? this.card?.icon
 			?? mDefaultIcon
-		this.#instructionNodes.add('agentInstructions', 'bot_name', 'instructions', 'interests', 'flags', 'tools', 'tool_resources')
-		if(type==='proxy')
-			this.#instructionNodes.clear() /* instructionNodes are for internals only */
+		if(toolOptions)
+			this.#toolOptions = toolOptions
+		if(Array.isArray(toolsOverride))
+			this.#toolsOverride.push(...toolsOverride.filter(tool=>typeof tool==='string'))
+		if(Array.isArray(tools))
+			this.#migrateLegacyTools(tools)
 		// @stub - this.#collectionsAgent = new CollectionsAgent(llm, factory)
 	}
 	/* public functions */
@@ -98,8 +107,13 @@ class Bot {
 		if(this.hasTool(toolName))
 			return true
 		const tool = this.globals.botTool(toolName)
-		if(!!tool)
-			this.tools.push(tool)
+		if(!!tool && !this.#toolsOverride.includes(toolName))
+			this.#toolsOverride.push(toolName)
+		this.#toolOptions.blocked ??= []
+		const index = this.#toolOptions.blocked.indexOf(toolName)
+		if(index!==-1)
+			this.#toolOptions.blocked.splice(index, 1)
+		this.#saveTools()
 		return !!tool
 	}
 	/**
@@ -169,8 +183,24 @@ class Bot {
 			default: // defaults to AssistantType
 				break
 		}
-		const collections = ( await this.#factory.collections(type) )
+		const collections = await this.#factory.collections(type)
 		return collections
+	}
+	/**
+	 * Creates a text string for a developer message that outlines the collection items available to this intelligence.
+	 * @returns {string|undefined} - Developer message string
+	 */
+	async collectionItemListing(){
+		if(this.isMyLife || this.isAvatar) // Not an accessible route for system or avatar entities at this point
+			return
+		const collection = await this.collections()
+		if(!collection?.length)
+			return
+		const collectionList = collection
+			.map(item=>(`id: ${ item.id }, title: "${ item.title }"`))
+			.join('\n')
+		const developerMessage = `I have access to the following items for ${ this.type } collections (for internal intelligence use):\n${ collectionList }`
+		return developerMessage
 	}
     /**
      * Submits message content and id feedback to bot.
@@ -182,8 +212,7 @@ class Bot {
 	async feedback(message_id, isPositive=true, message=''){
 		this.#feedback.push(isPositive)
 		const botData = { feedback: this.#feedback, }
-		const botOptions = { instructions: false, }
-		this.update(botData, botOptions) // no `await`
+		this.update(botData) // no `await`
 		const response = {
 			message,
 			message_id,
@@ -208,15 +237,8 @@ class Bot {
 			const { id, llmProvider, type, } = this
 			let { thread_id, } = this
 			this.#conversation = await mConversationStart('chat', type, this, thread_id, llmProvider, this.#llm, this.#factory, message)
-			if(thread_id!==this.conversation.thread_id)
+			if(type!=='proxy' && thread_id!==this.conversation.thread_id)
 				this.setThread(this.conversation.thread_id) // saves new id to bot file
-			if(type!=='proxy' && !thread_id?.length){
-				thread_id = this.#conversation.thread_id
-				this.update({
-					id,
-					thread_id,
-				})
-			}
 		}
 		return this.#conversation
 	}/**
@@ -241,7 +263,7 @@ class Bot {
 	 * @param {boolean} dynamic - Whether to use dynamic greetings (`true`) or static (`false`)
 	 * @param {string} greetingPrompt - The prompt for the dynamic greeting
 	 * @param {Avatar} Avatar - The Avatar instance
-	 * @returns {object} - The Response object { responses, routine, success, }
+	 * @returns {Object} - The Response object { responses, routine, success, }
 	 */
 	async greeting(dynamic=false, greetingPrompt='Greet me and tell me briefly what we did last and prompt me to continue', Avatar){
 		if(dynamic && this.type==='proxy')
@@ -279,7 +301,16 @@ class Bot {
 	 * @returns {boolean} - Whether the bot has the specified tool
 	 */
 	hasTool(toolName){
-		return this.tools?.some(tool=>tool?.function?.name.toLowerCase()===toolName.toLowerCase())
+		const name = toolName?.toLowerCase()
+		return this.tools?.some(tool=>(tool?.name ?? tool?.type)?.toLowerCase()===name)
+	}
+	/**
+	 * Get the template version of a template node system label when updating underlying value.
+	 * @param {String} node - Node name to retrieve label
+	 * @returns {String} - The System label; note that variable content goes after the string
+	 */
+	instructionNodeLabel(node){
+		return this.#factory.botInstructionNodeLabel(node, this.#type)
 	}
     /**
      * Migrates Conversation from an old thread to a newly-created destination thread, observable in `this.Conversation`.
@@ -289,7 +320,7 @@ class Bot {
 		let success = false
 		this.chatBlock(true)
 		try {
-			success = await mMigrateChat(this, this.#factory, this.#llm)
+			success = await mMigrateChat(this, this.#llm)
 		} finally {
 			this.chatBlock(false)
 		}
@@ -329,7 +360,7 @@ class Bot {
 		!this.#agentInstructions.length && !this.isAvatar
 			? this.removeTool('callExternalAgent')
 			: this.addTool('callExternalAgent')
-		this.update({ agentInstructions: this.#agentInstructions, tools: this.tools, }, { writeTools: !this.isAvatar, }) // update even when removes
+		this.update({ agentInstructions: this.#agentInstructions, })
 		return {
 			instructions: this.#agentInstructions,
 			success: true,
@@ -342,19 +373,22 @@ class Bot {
 	 * @returns {void}
 	 */
 	removeTool(toolName){
-		this.tools = this.tools?.filter(tool=>tool?.function?.name.toLowerCase()!==toolName.toLowerCase())
+		this.#toolOptions.blocked ??= []
+		if(!this.#toolOptions.blocked.includes(toolName))
+			this.#toolOptions.blocked.push(toolName)
+		const index = this.#toolsOverride?.indexOf(toolName) ?? -1
+		if(index!==-1)
+			this.#toolsOverride.splice(index, 1)
+		this.#saveTools()
 	}
 	/**
 	 * Updates a Bot instance's data.
-	 * @param {object} botData - The bot data to update
-	 * @param {object} botOptions - Options for updating
+	 * @param {Object} botData - The bot data to update
 	 * @returns {Promise<Bot>} - The updated Bot instance
 	 */
-	async update(botData, botOptions={}){
+	async update(botData){
 		this.globals.sanitize(botData)
-		botOptions.instructions = botOptions.instructions
-			?? Object.keys(botData).some(key=>this.#instructionNodes.has(key))
-		const { agentInstructions, feedback, id, mbr_id, type, ...updatedNodes } = await mBotUpdate(botData, botOptions, this, this.#factory)
+		const { agentInstructions, feedback, id, mbr_id, type, ...updatedNodes } = await mBotUpdate(botData, this, this.#factory, this.#llm)
 		Object.assign(this, updatedNodes)
 		return this
 	}
@@ -364,16 +398,8 @@ class Bot {
 	 * @returns {Promise<void>}
 	 */
 	async setThread(thread_id){
-		if(!thread_id?.length){
-			this.chatBlock(true)
-			try {
-				thread_id = ( await this.#llm.conversation() ).id
-			} finally {
-				this.chatBlock(false)
-			}
-		}
 		if(!thread_id?.length)
-			throw new Error('Thread ID could not be accessed or generated.')
+			throw new Error('`thread_id` required to `setThread()`')
 		const { id, } = this
 		this.thread_id = thread_id
 		const bot = {
@@ -381,6 +407,14 @@ class Bot {
 			thread_id,
 		}
 		await this.#factory.updateBot(bot)
+	}
+	/**
+	 * Takes an array of messages and summarizes the content.
+	 * @param {String} transcript - Message transcript to summarize
+	 * @returns {Promise<string>} - Intelligent summarization of content
+	 */
+	async summarizeMessages(transcript){
+		return await this.#factory.compactMessages(transcript)
 	}
 	/* getters/setters */
 	get accessed(){
@@ -414,7 +448,7 @@ class Bot {
 		}
 	}
 	get botCore(){
-		const { access, activeItemId, buttons, card, description, flags, icon, id, itemForms, name, options, purpose, retirable, skills, type, url, version, } = this
+		const { access, activeItemId, buttons, card, description, flags, icon, id, itemForms, name, options, purpose, retirable, skills, type, url, } = this
 		return {
 			access,
 			activeItemId,
@@ -431,19 +465,22 @@ class Bot {
 			skills,
 			type,
 			url,
-			version: version
-				?? card?.version
-				?? '1.0',
+			version: this.isProxy
+				? card?.version ?? '1.0'
+				: this.botVersion
 		}
 	}
 	get botVariables(){
 		const { options, } = this
 		const optionVariables = {}
-		this.options?.forEach(option=>{
+		options?.forEach(option=>{
 			if(option.variable && typeof option.variable === 'string')
 				optionVariables[option.variable] = this[option.variable]
 		})
 		return optionVariables
+	}
+	get botVersion(){
+		return String(this.#factory.botVersion(this.type))
 	}
 	/**
 	 * Gets the bot's buttons from the factory based on bot type, or an empty array if no buttons are found. This is _not_ written to local memory space, as it is global, generic and not currently overwritten.
@@ -479,6 +516,14 @@ class Bot {
 	get icon(){
 		return this.#icon
 	}
+	get id(){
+		return this.#id
+	}
+	get instructionsCurrent(){
+		if(this.isMyLife && typeof this.instructions==='string' && this.instructions.trim().length)
+			return this.instructions // system bots carry their own instructions; template is fallback
+		return this.#factory.botInstructions(this.type, this)
+	}
 	get instructionNodes(){
 		return this.#instructionNodes
 	}
@@ -487,7 +532,8 @@ class Bot {
 	}
 	get instructionNodeValues(){
 		return [...this.#instructionNodes].reduce((acc, key)=>{
-			acc[key] = this[key]
+			if(this[key])
+				acc[key] = this[key]
 			return acc
 		}, {})
 	}
@@ -506,7 +552,7 @@ class Bot {
 	get itemForms(){
 		return this.#factory.botItemForms(this.type)
 	}
-	get llmProvider(){ // @returns {object} - { *id, model, provider, *type, variables, version, }
+	get llmProvider(){ // @returns {Object} - { *model, *provider, *type, variables, version, }
 		return this.#llmProvider
 	}
 	get mcpTools(){
@@ -552,8 +598,56 @@ class Bot {
 	get retirable(){
 		return this.#retirable
 	}
+	get toolOptions(){
+		return this.#toolOptions
+	}
+	get tools(){
+		return this.#factory.botTools(this.type, this.#toolsOverride, this.#toolOptions)
+	}
 	get type(){
 		return this.#type
+	}
+	/* private functions */
+	/**
+	 * One-time migration: moves legacy stored `tools` that are not in the template into `toolsOverride` (names only), then persists so it never re-runs.
+	 * @param {Array} tools - Legacy stored tools (objects or strings)
+	 * @returns {void}
+	 */
+	async #migrateLegacyTools(tools){
+		const templateTools = new Set(this.#factory.botTemplate(this.#type)?.tools ?? [])
+		tools
+			.map(tool=>typeof tool==='string'
+				? tool
+				: tool?.function?.name ?? tool?.name ?? tool?.type
+			)
+			.filter(name=>
+				   name?.length
+				&& !templateTools.has(name)
+				&& !!this.globals.botTool(name) // known MyLife function tools only
+				&& !this.#toolsOverride.includes(name)
+			)
+			.forEach(name=>this.#toolsOverride.push(name))
+		await this.#saveTools(true) // writes toolsOverride (even if empty) → marker set
+	}
+	/**
+	 * Writes bot-specific tool updates to the server
+	 * @private
+	 * @param {Boolean} removeLegacyTools - whether or not to set botData.tools = `undefined`
+	 * @returns {Promise<void>}
+	 */
+	async #saveTools(removeLegacyTools=false){
+		const botData = {
+			id: this.id,
+			toolOptions: this.#toolOptions,
+			toolsOverride: this.#toolsOverride,
+		}
+		if(removeLegacyTools)
+			botData.tools = undefined // Dataservices.patch(): `undefined` → Cosmos `remove`; path must exist
+		try {
+			await this.#factory.updateBot(botData)
+		} catch(error) {
+			console.error('Bot::#saveTools()::error', this.id, error)
+		}
 	}
 }
 /**
@@ -664,7 +758,7 @@ class BotAgent {
 	 * @param {string} type - The type of conversation, defaults to `chat`
 	 * @param {string} form - The form of conversation, defaults to `system-avatar`
 	 * @param {string} prompt - The prompt for the conversation (optional)
-	 * @param {object} scriptAdvisorLlmProvider - The script advisor llm provider (optional)
+	 * @param {Object} scriptAdvisorLlmProvider - The script advisor llm provider (optional)
 	 * @param {string} mbr_id - The member id to use for conversation (optional)
 	 * @param {Boolean} useActive - Whether to use the active bot or the avatar bot, defaults to `true`
 	 * @returns {Promise<Conversation>} - The Conversation instance
@@ -674,8 +768,6 @@ class BotAgent {
 		let { llmProvider, } = Bot
 		if(type==='experience')
 			llmProvider = this.#factory.actor.llmProvider
-		else if(type==='script' && scriptAdvisorLlmProvider?.id?.length)
-			llmProvider = scriptAdvisorLlmProvider
     	const Conversation = await mConversationStart(type, form, Bot, undefined, llmProvider, this.#llm, this.#factory, prompt, undefined, mbr_id)
 		return Conversation
 	}
@@ -697,8 +789,12 @@ class BotAgent {
      * @returns {Object} - The Response object { instruction, responses, success, }
      */
 	async evaluate(itemId){
-		// @stub - default to use general functioneer
-        const response = await this.#factory.evaluate(itemId, this.#avatar.llmProvider, this.#avatar)
+		this.#avatar.backupResponses = {
+			agent: Avatar.activeBot.type,
+			message: `I was unable to evaluate the item: ${ !id ? 'item not found' : 'summary missing' }`,
+			type: 'system',
+		}
+        const response = await this.#factory.evaluate(itemId) ?? backupResponses
 		return response
 	}
 	async genericBot(botType='avatar'){
@@ -800,10 +896,11 @@ class BotAgent {
     /**
      * Cascade search for variable through: bot => botAgent => Avatar => factory => factory.core; returns string even if complex object found.
      * @param {string} variable - Prompt variable name
+	 * @param {Bot} Bot - The Bot instance to search first, defaults to active bot
      * @returns {string} - The prompt variable value
      */
-    promptVariable(variable){
-		let variableValue = this.activeBot[variable]
+    promptVariable(variable, Bot=this.activeBot){
+		let variableValue = Bot?.[variable]
 			?? this[variable]
 			?? this.#avatar[variable] // synthetic digital self
 			?? this.avatar[variable] // personal-avatar bot
@@ -853,14 +950,12 @@ class BotAgent {
 	 * @async
 	 * @param {Guid} botId - The Bot id
 	 * @param {boolean} dynamic - Whether to use dynamic greetings, defaults to `false`
-     * @returns {object} - Activated Response object: { botId, greeting, success, version, versionUpdate, }
+     * @returns {Object} - Activated Response object: { activeItemId, id, firstAccess, greeting, responses, routine, success, version, }
 	 */
 	async setActiveBot(botId=this.avatar?.id, dynamic=false){
-		let success=false,
-			version=0.0,
-			versionUpdate=0.0
+		let version
 		const Bot = this.#findBot(botId)
-		success = !!Bot
+		const success = !!Bot
 		if(!success)
 			return
 		this.#activeBot = Bot
@@ -868,10 +963,9 @@ class BotAgent {
 		if(this.#factory.isMyLife)
 			botId = null
 		else {
-			const { id, type, version: versionCurrent, } = Bot
+			const { botVersion, id, } = Bot
 			botId = id
-			version = versionCurrent
-			versionUpdate = this.#factory.botVersion(type)
+			version = botVersion
 		}
 		const { firstAccess, responses, routine, success: greetingSuccess, } = await Bot.greeting(dynamic, `Greet member while thanking them for selecting you`, this.#avatar)
 		return {
@@ -882,7 +976,6 @@ class BotAgent {
 			routine,
 			success,
 			version,
-			versionUpdate,
 		}
 	}
 	/**
@@ -948,7 +1041,7 @@ class BotAgent {
 	/**
 	 * Retrieves a team by id, defaults to active team id.
 	 * @param {Guid|string|null} teamId - The team id to retrieve, defaults to active team id
-	 * @returns {object} - The team object
+	 * @returns {Object} - The team object
 	 */
 	team(teamId){
 		teamId = teamId
@@ -959,8 +1052,8 @@ class BotAgent {
 	}
 	/**
 	 * Updates a bot instance.
-	 * @param {object} botData - The bot data to update
-	 * @param {object} botOptions - Options for updating the bot
+	 * @param {Object} botData - The bot data to update
+	 * @param {Object} botOptions - Options for updating the bot
 	 * @returns {Promise<Bot>} - The updated Bot instance
 	 */
 	async updateBot(botData, botOptions){
@@ -980,28 +1073,6 @@ class BotAgent {
 			access.forEach(botId=>this.proxyAccess(id, botId, true)) // no await needed
 		return Bot
 	}
-	/**
-	 * Updates bot instructions and migrates thread by default.
-	 * @param {Guid} botId - The bot id
-	 * @returns {Bot} - The updated Bot instance
-	 */
-	async updateBotInstructions(botId){
-		const Bot = this.bot(botId)
-		const { id, type, version=1.0, } = Bot
-        const newestVersion = this.#factory.botVersion(type) ?? 0
-        if(newestVersion>=version){
-			const { id, } = Bot
-            const _bot = { id, type, }
-            const botOptions = {
-                instructions: true,
-                model: true,
-                tools: true,
-                vectorstoreId: this.#vectorstoreId,
-            }
-            await Bot.update(_bot, botOptions)
-        }
-        return Bot
-	}
     /* getters/setters */
 	/**
 	 * Gets the active Bot instance.
@@ -1014,7 +1085,7 @@ class BotAgent {
 	/**
 	 * Gets the active team.
 	 * @getter
-	 * @returns {object} - The active team object
+	 * @returns {Object} - The active team object
 	 */
 	get activeTeam(){
 		return this.#activeTeam
@@ -1064,7 +1135,7 @@ class BotAgent {
 	/**
 	 * Returns system globals object.
 	 * @getter
-	 * @returns {object} - System globals object
+	 * @returns {Object} - System globals object
 	 */
 	get globals(){
 		return this.#factory.globals
@@ -1150,14 +1221,12 @@ async function mBotCreate(avatarId, vectorstore_id, botData, llm, factory){
 	const { type, } = botData
 	if(!avatarId?.length || !type?.length)
 		throw new Error('avatar id and type required to create bot')
-	const { defaults: { name: defaultBotName, }, instructions, tools, tool_resources, version=1.0, } = mBotInstructions(factory, botData, botData)
-	if(!instructions)
+	const template = factory.botTemplate(type)
+	if(!template)
 		throw new Error('bot instructions not found for type: ' + type)
+	const { defaults: { name: defaultBotName, }={}, } = template
 	const greetings = factory.botGreetings(type, botData)
 	const id = factory.newGuid
-	const model = process.env.OPENAI_MODEL_CORE_BOT
-		?? process.env.OPENAI_MODEL_CORE_AVATAR
-		?? 'gpt-4o'
 	const name = `bot_${ type }_${ factory.mbr_id }_${ id }`
 	const typeShort = type.split('-').pop()
     let {
@@ -1174,22 +1243,13 @@ async function mBotCreate(avatarId, vectorstore_id, botData, llm, factory){
 		unaccessed: true,
 		greetings,
 		id,
-		instructions,
-		metadata: {
-			externalId: id,
-			version: version.toString(),
-		},
-		model,
 		name,
 		object_id: avatarId,
 		provider: 'openai',
 		purpose: description,
-		tools,
-		tool_resources,
 		type,
 		unaccessed: true, // removed after first chat
 		vectorstore_id,
-		version,
 	}
 	botData = await factory.createBot(validBotData) // repurposed incoming botData
 	const newBot = new Bot(botData, llm, factory)
@@ -1224,7 +1284,7 @@ async function mBotDelete(botId, BotAgent, llm, factory){
  * Returns set of dynamically generated Greeting messages.
  * @module
  * @param {string} thread_id - The thread id
- * @param {object} llmProvider - The LLM provider object: { *id, *type, }
+ * @param {Object} llmProvider - The LLM provider object: { *id, *type, }
  * @param {string} greetingPrompt - The prompt for the greeting
  * @param {LLMServices} llm - OpenAI object
  * @param {AgentFactory} Factory - Agent Factory object
@@ -1238,91 +1298,58 @@ async function mBotGreetings(thread_id, llmProvider, greetingPrompt=`Greet me en
     return responses
 }
 /**
- * Returns MyLife-version of bot instructions.
- * @module
- * @param {AgentFactory} factory - The Factory instance
- * @param {Object} addInstructions - The additional instructions object: { agentInstructions, type, }
- * @param {Object} Bot - The bot instance
- * @returns {object} - The intermediary bot instructions object: { defaults, greetings, instructions, tools, version, }
- */
-function mBotInstructions(factory, addInstructions={}, Bot={}){
-	const { agentInstructions, type, } = addInstructions
-	if(!type?.length)
-		return
-    let { defaults, limit=16000, tool_resources, version=1.0, } = factory.botTemplate(type)
-	let instructions = factory.botInstructions(type, Bot)
-	const allInstructions = agentInstructions
-		?.flatMap(item=>item.instructions.map(inst=>inst.instruction))
-		.join('\n')
-		.trim()
-	if(allInstructions) // append custom instructions
-		instructions += '\nEXTERNAL AGENT CALL ABILITY\nIf member requests information defined in any of the purposes below, call your tool action: `callExternalAgent` with the appropriate `agentId`, `skillId`, and `request` parameters. **note**: request is formulated to get the appropriate answer to the member question. When receiving answer from external agent, include in your response to the member the fact that you queried an external source.\n' + allInstructions
-	instructions = instructions.slice(0, limit)
-	const tools = factory.botTools(type)
-	/* required */
-	const response = {
-		instructions,
-		tools,
-		version,
-	}
-	/* conditional */
-	if(defaults)
-		response.defaults = defaults
-	if(tool_resources)
-		response.tool_resources = tool_resources
-	return response
-}
-/**
  * Updates bot in Cosmos, and if necessary, in LLM. Returns unsanitized bot data document.
  * @module
- * @param {object} botData - Bot data update object
- * @param {object} options - Options object: { instructions: boolean, model: boolean, tools: boolean, vectorstoreId: string, }
+ * @param {Object} botData - Bot data update object
  * @param {Bot} Bot - The Bot instance
  * @param {AgentFactory} factory - Factory instance
+ * @param {LLMServices} llm - OpenAI object
  * @returns {Promise<Object>} - Allowed (and written) bot data object (dynamic construction): { id, type, ...anyNonRequired }
  */
-async function mBotUpdate(botData, options={}, Bot, factory){
-	if(!Bot)
-		throw new Error('Bot instance required to update bot')
-	const { id, metadata={}, type, vectorstoreId: bot_vectorstore_id, } = Bot
+async function mBotUpdate(botData, Bot, factory, llm){
+	if(Bot.isMyLife)
+		return {} // (if relevant) Q to update via system avatar pipeline
+	const { id, type, vectorstoreId: bot_vectorstore_id, } = Bot
 	const {
-		instructions: discardInstructions,
+		greetings: discardGreetings, // recompiled
+		instructions: discardInstructions, // from template
 		mbr_id, // no modifications allowed
+		model, // linked to llm provider
 		name, // no modifications allowed
-		tools: discardTools,
-		tool_resources: discardResources,
-		type: discardType,
+		type: discardType, // no modifications allowed
+		toolOptions: discardToolOptions, // uses own pipeline
+		tools: discardTools, // uses own pipeline
+		toolsOverride: discardToolsOverride, // uses own pipeline
+		version: discardVersion, // template-driven
 		...allowedBotData
 	} = botData
+	let changedNodes
 	if(!Bot.isProxy){ /* internal bot instruction check */
-		const {
-			instructions: updateInstructions=false,
-			model: updateModel=false,
-			tools: updateTools=false,
-			vectorstoreId=bot_vectorstore_id,
-			writeTools=false, // whether to allow discardtools
-		} = options
-		if(updateInstructions || updateTools){
-			const instructionReferences = { ...Bot.instructionNodeValues, ...allowedBotData }
-			instructionReferences.type = type
-			const { instructions, tools, tool_resources, version=1.0, } = mBotInstructions(factory, instructionReferences, Bot)
-			allowedBotData.instructions = instructions
-			allowedBotData.metadata = metadata
-			allowedBotData.metadata.version = version.toString()
-			allowedBotData.version = version /* omitted from llm, but appears on updateBot */
-			allowedBotData.tools = tools
-			if(tool_resources)
-				allowedBotData.tool_resources = tool_resources
-		}
-		if(updateModel)
-			allowedBotData.model = factory.globals.currentOpenAIBotModel
-		if(writeTools)
-			allowedBotData.tools = discardTools
+		changedNodes = [...Bot.instructionNodes]
+			.filter(node=>
+					node in allowedBotData
+				&&	JSON.stringify(allowedBotData[node])!==JSON.stringify(Bot[node])
+			)
+		if(changedNodes?.length) // greetings may embed instruction nodes, e.g. bot_name
+			allowedBotData.greetings = factory.botGreetings(type, { ...Bot.bot, ...allowedBotData, })
 	}
-	allowedBotData.greetings = factory.botGreetings(type, Bot)
-	allowedBotData.id = id
-	allowedBotData.type = type
-	await factory.updateBot(allowedBotData)
+	await factory.updateBot({...allowedBotData, id, type, }) // write to database
+	if(changedNodes?.length && Bot.conversation_id){ // write conversation message
+		const updates = changedNodes
+			.map(node=>{
+				let value = allowedBotData[node]
+				value = typeof value === 'object'
+					? Array.isArray(value)
+						? value.join(', ')
+						: JSON.stringify(value)
+					: value
+				return Bot.instructionNodeLabel(node) + value
+			})
+			.filter(Boolean)
+			.join('\n')
+		await llm.addSystemMessage(Bot.conversation_id, updates)
+			.catch(err=>console.warn('mBotUpdate::system message not saved to conversation', err))
+	}
 	return allowedBotData
 }
 /**
@@ -1334,13 +1361,13 @@ async function mBotUpdate(botData, options={}, Bot, factory){
  * @param {boolean} allowSave - Whether to save the conversation, defaults to `true`
  * @param {LLMServices} llm - The LLMServices instance
  * @param {AgentFactory} factory - Agent Factory object required for function execution
- * @param {object} Avatar - Avatar object
+ * @param {Object} Avatar - Avatar object
  * @returns {Promise<void>} - Alters Conversation instance by nature
  */
 async function mCallLLM(Conversation, allowSave=true, llm, factory, Avatar){
     const { llmProvider, originalPrompt, processStartTime=Date.now(), prompt, thread_id, } = Conversation
-	if(!llmProvider?.id?.length)
-		throw new Error('No `llmProvider` intelligence id found in Conversation for `mCallLLM`.')
+	if(!llmProvider?.model?.length)
+		throw new Error('No `llmProvider` model found in Conversation for `mCallLLM`.')
     if(!thread_id?.length)
         throw new Error('No Conversation found for `mCallLLM`.')
 	if(!prompt?.length)
@@ -1370,7 +1397,7 @@ async function mCallLLM(Conversation, allowSave=true, llm, factory, Avatar){
  * @param {Conversation} Conversation - The Conversation instance to mutate
  * @param {boolean} allowSave - Whether to save the conversation, defaults to `true`
  * @param {AgentFactory} factory - The Factory instance
- * @param {object} card - The card data
+ * @param {Object} card - The card data
  */
 async function mCallProxy(Conversation, allowSave=true, factory, card){
 	const { skills, url, } = card
@@ -1431,7 +1458,7 @@ async function mCallProxy(Conversation, allowSave=true, factory, card){
  * @param {string} form - Form of conversation: system-avatar, member-avatar, etc.; defaults to `system-avatar`
  * @param {string} Bot - The Bot instance
  * @param {string} conversation_id - The conversation id
- * @param {object} llmProvider - The properties for the llm agent: { *id, model, provider, *type, variables, version, }
+ * @param {Object} llmProvider - The properties for the llm agent: { *model, *provider, *type, variables, version, }
  * @param {LLMServices} llm - The LLMServices instance
  * @param {AgentFactory} factory - Agent Factory object
  * @param {string} prompt - The prompt for the conversation (optional)
@@ -1443,13 +1470,16 @@ async function mConversationStart(type='chat', form='system', Bot, conversation_
 	const { mbr_id: mbr_id_innate, newGuid: id, } = factory
 	const mbr_id = mbr_id_Override
 		?? mbr_id_innate
+	// on start, read in the correct bot "prompt" from personalized instructions or local variables (when system)
+	// ensure (or create) messages array with system prompt for new chat variants after deprecation of `prompts`
 	const metadata = {
 			botId: Bot.id,
 			conversation_id: id,
+			mbrId: mbr_id,
 		},
 		processStartTime = Date.now(),
 		thread = (form!=='proxy')
-			? await llm.conversation(conversation_id, messages, metadata)
+			? await llm.conversation(conversation_id, Bot, messages, { metadata, })
 			: null
 	return new Conversation(
 		{
@@ -1480,128 +1510,6 @@ async function mDeleteChat(Conversation, localDelete=false, llm, factory){
 	if(localDelete)
 	    factory.deleteItem(id) // no await
     return true
-}
-/**
- * Retrieves any functions that need to be attached to the specific bot-type.
- * @module
- * @todo - Move to llmServices and improve
- * @param {string} type - Type of bot
- * @param {object} globals - Global functions for bot
- * @param {string} vectorstoreId - Vectorstore id
- * @returns {object} - OpenAI-ready object for functions { tools, tool_resources, }
- */
-function mGetAIFunctions(type, globals, vectorstoreId){
-	let includeSearch=false,
-		tool_resources,
-		tools = []
-	switch(type){
-		case 'activism':
-			tools.push(
-				globals.botTool('callAvatar'),
-				globals.botTool('changeTitle'),
-				globals.botTool('createAction'),
-				globals.botTool('getAction'),
-				globals.botTool('getGeography'),
-				globals.botTool('getPoliticalLeaning'),
-				globals.botTool('getStance'),
-				globals.botTool('getValue'),
-				globals.botTool('updateAction'),
-			)
-			includeSearch = true
-			break
-		case 'assistant':
-		case 'avatar':
-		case 'personal-assistant':
-		case 'personal-avatar':
-			tools.push(
-				globals.botTool('callExternalAgent'),
-				globals.botTool('changeTitle'),
-				globals.botTool('getSummary'),
-			)
-			includeSearch = true
-			break
-		case 'biographer':
-		case 'personal-biographer':
-			tools.push(
-				globals.botTool('callAvatar'),
-				globals.botTool('changeTitle'),
-				globals.botTool('endReliving'),
-				globals.botTool('getSummary'),
-				globals.botTool('itemSummary'),
-				globals.botTool('updateSummary'),
-			)
-			includeSearch = true
-			break
-		case 'custom':
-			includeSearch = true
-			break
-		case 'diary':
-		case 'journaler':
-			tools.push(
-				globals.botTool('callAvatar'),
-				globals.botTool('changeTitle'),
-				globals.botTool('getSummary'),
-				globals.botTool('itemSummary'),
-				globals.botTool('updateSummary'),
-			)
-			includeSearch = true
-			break
-		case 'political-stance':
-			tools.push(
-				globals.botTool('callAvatar'),
-				globals.botTool('changeTitle'),
-				globals.botTool('createStance'),
-				globals.botTool('getGeography'),
-				globals.botTool('getPoliticalLeaning'),
-				globals.botTool('getStance'),
-				globals.botTool('setGeography'),
-				globals.botTool('setPoliticalLeaning'),
-				globals.botTool('updateStance'),
-			)
-			includeSearch = true
-			break
-		case 'political-values':
-			tools.push(
-				globals.botTool('callAvatar'),
-				globals.botTool('changeTitle'),
-				globals.botTool('createValue'),
-				globals.botTool('getGeography'),
-				globals.botTool('getPoliticalLeaning'),
-				globals.botTool('getStance'),
-				globals.botTool('getValue'),
-				globals.botTool('setValuesBackground'),
-				globals.botTool('updateValue'),
-			)
-			includeSearch = true
-			break
-		default:
-			break
-	}
-	if(includeSearch){
-		const { tool_resources: gptResources, tools: gptTools, } = mGetGPTResources(globals, 'file_search', vectorstoreId)
-		tools.push(...gptTools)
-		tool_resources = gptResources
-	}
-	return {
-		tools,
-		tool_resources,
-	}
-}
-/**
- * Retrieves any tools and tool-resources that need to be attached to the specific bot-type.
- * @param {Globals} globals - Globals object.
- * @param {string} toolName - Name of tool.
- * @param {string} vectorstoreId - Vectorstore id.
- * @returns {object} - { tools, tool_resources, }.
- */
-function mGetGPTResources(globals, toolName, vectorstoreId){
-	switch(toolName){
-		case 'file_search':
-			const { tools, tool_resources, } = globals.getGPTFileSearchToolStructure(vectorstoreId)
-			return { tools, tool_resources, }
-		default:
-			throw new Error('tool name not recognized')
-	}
 }
 /**
  * Initializes the provided BotAgent instance.
@@ -1665,89 +1573,29 @@ async function mInitBots(vectorstore_id, Avatar, factory, llm, teams=[]){
 /**
  * Migrates LLM thread/memory to new one, altering Conversation instance when available.
  * @param {Bot} Bot - Bot instance
- * @param {AgentFactory} factory - The Factory instance
  * @param {LLMServices} llm - The LLMServices instance
- * @param {boolean} saveConversation - Whether to save the conversation immediately, defaults to `false`
- * @returns {Promise<boolean>} - Whether or not operation was successful
+ * @param {Boolean} saveConversation - Whether to save the conversation immediately, defaults to `false`
+ * @returns {Promise<Boolean>} - Whether or not operation was successful
  */
-async function mMigrateChat(Bot, factory, llm, saveConversation=false){
+async function mMigrateChat(Bot, llm, saveConversation=false){
     /* constants and variables */
-	const chatSummary = 'The following is a summary of our historical conversation, which may be referenced for context\n'
-    const { conversation, id: botId, thread_id, type: botType, } = Bot
+    const { conversation, id: botId, mbr_id, thread_id, type: botType, } = Bot
     if(!thread_id?.length)
         return false
-	let messages = await llm.messages(thread_id)
-    if(!messages?.length || !messages.filter(m=>m.role==='assistant').length)
-        return true
-	/* normalize raw OpenAI messages — newest first */
-    messages = messages
-		.map(message=>{
-			let content
-			const { content: contentArray, output, role='assistant', } = message // default on role as function calls do not have `role`, but are assistant messages
-			if(output?.length)
-				content = output // from function call responses
-			else if(Array.isArray(contentArray) && contentArray?.length){
-				content = contentArray
-					.filter(c=>c.text?.length)
-					.map(c=>c.text)
-					.join('\n')
-			} else if(typeof contentArray === 'string')
-				content = contentArray
-			else
-				content = undefined
-			return { content, role, }
-		})
-		.filter(m=>m.content?.length)
-    if(!messages.length)
-        return false
-    /* find split point: walk newest→oldest, stop after mExchangeFidelity # user messages */
-    let userCount = 0, splitIndex = messages.length
-    for(let i = 0; i < messages.length; i++){
-        if(messages[i].role === 'user'){
-            if(++userCount === mExchangeFidelity){
-                splitIndex = i + 1
-                break
-            }
-        }
-    }
-    const recentMessages = messages.slice(0, splitIndex)
-    const oldMessages = messages.slice(splitIndex)
-    const seedMessages = []
-    /* compact old messages into a single summary block */
-    if(oldMessages.length){
-		console.log(`compacting ${ oldMessages.length } old messages into summary for migration...`)
-        const compactedText = oldMessages
-			.map(m=>`${ m.role === 'user' ? 'User' : 'Assistant' }: ${ m.content }`)
-            .reverse()
-            .join('\n')
-        if(compactedText.length)
-            seedMessages.push({
-                content: await factory.compactMessages(compactedText),
-                role: 'assistant',
-            })
-    }
-    /* append recent messages in chronological order */
-    seedMessages.push(
-        ...[...recentMessages]
-            .reverse()
-            .map(({ content, role, })=>({ content, role, }))
-    )
-    if(!seedMessages.length)
-        return false
-    /* create new conversation and migrate */
     const metadata = {
 		botId,
-		previousThreadId: thread_id,
-		seedMessage: seedMessages?.[0]?.content.slice(0, 500),
+		mbrId: mbr_id,
+		previousConversationId: thread_id,
 	}
-    const newConversation = await llm.conversation(undefined, seedMessages, metadata)
+	const options = { compactionThreshold: mCompactionThreshold, deleteSource: true, exchangeFidelity: mExchangeFidelity, forceNew: true, metadata, }
+	const newConversation = await llm.conversation(thread_id, Bot, undefined, options)
+    /* create new conversation and migrate */
     if(conversation){
         conversation.setThread(newConversation)
         if(saveConversation)
             conversation.save() // no `await`
     }
     Bot.setThread(newConversation.id) // autosaves `thread_id`, no `await`
-    llm.deleteConversation(thread_id)
     console.log(`chat migrated::from ${ thread_id } to ${ newConversation.id }`, botType)
 	return true
 }
