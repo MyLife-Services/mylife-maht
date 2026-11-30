@@ -14,7 +14,7 @@ import chalk from 'chalk'
 /* local service imports */
 import SystemAvatar from './inc/js/factory.mjs'
 /** variables **/
-const version = '0.0.42'
+const version = '0.0.43'
 const app = new Koa()
 const port = process.env.PORT ?? '3000'
 const __filename = fileURLToPath(import.meta.url)
@@ -74,6 +74,8 @@ const mimeTypesToExtensions = {
 }
 const serverRouter = await _Maht.router
 console.log(chalk.bgBlue('created-system-avatar:', chalk.bgRedBright('MAHT'), chalk.bgGreenBright(_Maht.version)))
+console.log(chalk.bgBlue('system intelligences:'))
+_Maht.bots.map(bot=>console.log(chalk.bgBlue(`id: ${bot.id}, name: ${ bot.bot_name ?? bot.name ?? bot.type }, type: ${ bot.type }`)))
 /** RESERVED: test harness **/
 /** application startup **/
 render(app, {
