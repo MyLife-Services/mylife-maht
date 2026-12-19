@@ -10,10 +10,14 @@ const show = mGlobals.show
 let mAwaitingResponse = false,
     mAwaitingResponseId = 0,
     mAvatarIcon='Q.png',
+    mAvatarName='Q',
     mChallengeMemberId,
     mChatBubbleCount = 0,
+    mDefaultAltText = 'This is an artificial intelligence, developed by the nonprofit member organization, MyLife, to represent the organization, its misstion, aims and technology.',
+    mDefaultAltTitle = 'I am <b>Q</b>, an Assistive Intelligence designed by the nonprofit humanist organization <b>MyLife</b> to help you navigate our services and understand our mission.',
     mDefaultPauseDelay = 5, // in seconds
     mDefaultTypeDelay = 10,
+    mDisclaimerText,
     mIconDirectory= 'png/',
     mInitialBotId='',
     mMissionId,
@@ -100,18 +104,18 @@ async function mAddMessage(message, role='agent', typeDelay=mDefaultTypeDelay, c
         case 'share':
         case 'system':
         case 'warning':
-            messageThumb.src = 'png/Q.png'
-            messageThumb.alt = `Q, MyLife's Corporate Intelligence`
-            messageThumb.title = `Hi, I'm Q, MyLife's Corporate Synthetic Intelligence. I am designed to help you better understand MyLife's organization, membership, services and vision.`        
+            messageThumb.src = mIconDirectory + mAvatarIcon
+            messageThumb.alt = mDefaultAltText
+            messageThumb.title = mDefaultAltTitle
             break
         case 'agent':
-            messageThumb.src = 'png/Q-alt.png'
-            messageThumb.alt = `Q, MyLife's Corporate Intelligence`
-            messageThumb.title = `Hi, I'm Q, MyLife's Corporate Synthetic Intelligence. I am designed to help you better understand MyLife's organization, membership, services and vision.`        
+            messageThumb.src = mIconDirectory + mAvatarIcon
+            messageThumb.alt = mDefaultAltText
+            messageThumb.title = mDefaultAltTitle     
             break
         default:
             messageThumb.classList.add('chat-message-thumb-small')
-            messageThumb.src = `${ mIconDirectory }${ mPersonalAvatarIcon }`
+            messageThumb.src = mIconDirectory + mPersonalAvatarIcon
             messageThumb.alt = `Default Individual Avatar`
             messageThumb.title = `I represent the individual speaking or typing.`
             break
@@ -220,6 +224,27 @@ function mCreateChallengeElement(){
     hide(challengeError)
     hide(challengeSubmit)
     return challengeInput
+}
+/**
+ * Fetches the disclaimer from the server and displays it in the chat column. Hides the member chat and disclaimer button while the disclaimer is being displayed. Unclear if this should be a routine or not, but it is only used on the landing page, so it is not currently a routine. See `@required` for elements that this function interacts with.
+ * @required mGlobals
+ * @required disclaimerButton
+ * @param {Event} e - The event object
+ * @param {boolean} dynamic - Whether to create an LLM-dynamic disclaimer (true) or static version (false; default: `false`)
+ * @returns {void}
+ */
+async function mDisclaimer(e, dynamic=false){
+    e.preventDefault()
+    e.stopPropagation()
+    hide(disclaimerButton)
+    if(mDisclaimerText?.length)
+        await mAddMessage(mDisclaimerText, 'system', 4)
+    else
+        await mRoutine('disclaimer', 'Retrieving disclaimer...')
+    setTimeout(_=>{
+        disclaimerButton.addEventListener('click', mDisclaimer, { once: true })
+        show(disclaimerButton)
+    }, 10000) // show disclaimer button again after 6 seconds to allow for re-reading
 }
 /**
  * Fetches the greeting messages or start routine from the server.
