@@ -915,7 +915,7 @@ class Avatar extends EventEmitter {
         response.success = success
         if(!response.success)
             return response
-        response.activeBot = activeBot ?? id
+        response.activeBot = activeBot?.botCore ?? id
         let requestGreeting = activeGreeting
         if(aid?.length){
             const { being: campaignBeing, campaign_id: campaign_id, content: campaignContent, id: campaignId, mbr_id: campaignMemberId, name: campaignName, platforms: campaignPlatforms, title: campaignTitle, variables: campaignVariables, ...restCampaign } = await this.#factory.campaign(aid) ?? {}
