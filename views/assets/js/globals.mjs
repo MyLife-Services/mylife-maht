@@ -11,9 +11,9 @@ const mHelpInitiatorContent = {
 const mNewGuid = ()=>crypto.randomUUID()
 /* module variables */
 let mActiveHelpType, // active help type, currently entire HTMLDivElement
+    mAvatar,
     mChatAudioIcon,
     mChatAudioPopup,
-    mAvatarName,
     mChatContainer,
     mChatInputContainer,
     mChatInputField,
@@ -43,7 +43,6 @@ let mActiveHelpType, // active help type, currently entire HTMLDivElement
     mNavigationHelpIcon,
     mNavigationMenu,
     mPage,
-    mPlaceholder,
     mRecognition,
     mRecognizingSpeech = false,
     mSidebar,
@@ -795,10 +794,6 @@ class Globals {
     #uuid = mNewGuid()
     constructor(){
         if(!mLoaded){
-            /* constants */
-            mAvatarName = this.getAvatar()?.name
-                ?? 'Majoritarian Candidate'
-            mPlaceholder = `Type your message to ${ mAvatarName }...`
             /* elements */
             mChatAudioIcon = document.getElementById('audio-icon')
             mChatAudioPopup = document.getElementById('audio-popup')
@@ -835,7 +830,7 @@ class Globals {
             /* element initialization */
             if(mChatInputField){
                 this.chatInput = null
-                this.chatInputPlaceholder = mPlaceholder
+                this.chatInputPlaceholder = `Type your message to ${ this.getAvatar()?.name ?? 'System Avatar' }...`
             }
             if(mChatAudioIcon)
                 mSpeechInitialization(this.checkChatInput)
@@ -1132,10 +1127,9 @@ class Globals {
      * @returns {object} - The avatar object.
      */
     getAvatar(){
-        const avatar = window?.mylifeAvatar
-            ?? window?.mylifeAvatarData
-            ?? window?.avatar
-        return avatar
+        if(!mAvatar)
+            this.setAvatar()
+        return mAvatar
     }
     /**
      * Returns the handle of a given MyLife member composite string.
@@ -1272,6 +1266,19 @@ class Globals {
         mChatInputField.focus()
     }
     /**
+     * Sets the avatar object, either from argument or from global window object.
+     * @param {object} avatar - The avatar object to set, defaults to `window.mylifeAvatar` or `window.mylifeAvatarData` or `window.avatar`.
+     * @returns {void}
+     */
+    setAvatar(avatar){
+        mAvatar = avatar
+            ?? window?.mylifeAvatar
+            ?? window?.mylifeAvatarData
+            ?? window?.avatar
+        this.chatInputPlaceholder = `Type your message to ${ avatar?.name ?? 'System Avatar' }`
+        
+    }
+    /**
      * Last stop before Showing an element and kicking off animation chain. Adds universal run-once animation-end listener, which may include optional callback functionality.
      * @public
      * @param {HTMLElement} element - The element to show.
@@ -1335,13 +1342,15 @@ class Globals {
         return mChatInputField.value.trim()
     }
     set chatInput(value){
-        mChatInputField.value = value
+        if(mChatInputField)
+            mChatInputField.value = value
     }
     get chatInputPlaceholder(){
         return mChatInputField.placeholder
     }
     set chatInputPlaceholder(value){
-        mChatInputField.placeholder = value
+        if(mChatInputField)
+            mChatInputField.placeholder = value
     }
     get ChatInput(){
         return mChatInput
@@ -1473,7 +1482,8 @@ function mSpeechInitialization(inputCheckCallback){
         mRecognizingSpeech = false
         mChatAudioIcon.classList.remove('listening-mic')
         mChatInputField.classList.remove('listening')
-        mChatInputField.placeholder = mPlaceholder
+        if(mChatInputField)
+            mChatInputField.placeholder = `Type your message to ${ this.getAvatar()?.name ?? 'System Avatar' }`
         mChatAudioPopup.innerHTML = mAudioNotRecording
         mHide(mChatAudioPopup)
         mToggleSubmitButton() // no content keeps button disabled

@@ -10,13 +10,16 @@ const show = mGlobals.show
 const mMissions = []
 let mAwaitingResponse = false,
     mAwaitingResponseId = 0,
-    mAvatarIcon='majoritarian.png',
+    mAvatarIcon='C4-PAC.png',
     mChallengeMemberId,
     mChatBubbleCount = 0,
+    mDefaultAltText = 'This is an artificial intelligence, developed by the PAC Citizens for Rational Government, to represent the PAC to visitors.',
+    mDefaultAltTitle = 'I am C4RG, the AI-Agent and corporate intelligence for the PAC Citizens for Rational Government.',
     mDefaultPauseDelay = 5, // in seconds
     mDefaultTypeDelay = 10,
+    mDisclaimerText,
     mIconDirectory= 'images/icons/',
-    mInitialBotId='fb95a3de-bf22-4c62-857b-e6243870b18e',
+    mInitialBotId='46c3632d-2ab6-4b4c-86e2-1437d09c66a6', // C4RG=46c3632d-2ab6-4b4c-86e2-1437d09c66a6, Verity=b71d4e49-2d66-4811-9938-c2d905cd4891, MajorCandi=fb95a3de-bf22-4c62-857b-e6243870b18e
     mInitialURLParams = Object.fromEntries(new URLSearchParams(window.location.search)),
     mMissionId,
     mPageType = null,
@@ -94,8 +97,8 @@ async function mAddMessage(message, role='agent', typeDelay=mDefaultTypeDelay, c
         case 'system':
         case 'warning':
             messageThumb.src = mIconDirectory + mAvatarIcon
-            messageThumb.alt = `The Majoritarian Candidate, Citizens for Rational Government's Intelligence designed to represent the political stances and opinions of the majority of Americans.`
-            messageThumb.title = `Hello, I'm the Majoritarian Candidate, an AI entity designed to represent the political stances and opinions of the majority of Americans.`       
+            messageThumb.alt = mDefaultAltText
+            messageThumb.title = mDefaultAltTitle    
             break
         default:
             messageThumb.classList.add('chat-message-thumb-small')
@@ -221,7 +224,10 @@ async function mDisclaimer(e, dynamic=false){
     e.preventDefault()
     e.stopPropagation()
     hide(disclaimerButton)
-    await mRoutine('disclaimer', 'Retrieving disclaimer...')
+    if(mDisclaimerText?.length)
+        await mAddMessage(mDisclaimerText, 'system', 4)
+    else
+        await mRoutine('disclaimer', 'Retrieving disclaimer...')
     setTimeout(_=>{
         disclaimerButton.addEventListener('click', mDisclaimer, { once: true })
         show(disclaimerButton)
@@ -243,7 +249,7 @@ async function mFetchStart(){
         messages = [],
         pageType = mInitialURLParams?.type ?? window.location.pathname.split('/').pop(),
     mChallengeMemberId = challengeId
-    mInitialURLParams.bid ??= mInitialBotId
+    mInitialURLParams.bid ??= window.initialBotId ?? mInitialBotId
     mMissionId = mInitialURLParams.mid ?? mMissionId
     mShareId = mInitialURLParams.sid ?? mShareId
     mPageType = pageType
@@ -268,12 +274,23 @@ async function mFetchStart(){
                 message: `Hello, I am <b>C4-PAC</b>, AI-Agent and corporate intelligence for the nonprofit member organization <b>Citizens for Rational Government</b>. <em>It looks like we may have encountered some error on startup, please try refreshing the page or coming back later.</em>`,
                 type: 'error',
             }]
+            const configuration = await mGlobals.datamanager.configure(mInitialURLParams, true)
             const {
+                activeBot,
                 instructions: configInstructions=[],
                 missions=[],
                 responses,
                 success,
-            } = await mGlobals.datamanager.configure(mInitialURLParams, true)
+            } = configuration
+            if(!activeBot?.id || !success){
+                messages.push(...responses ?? failsafeResponses)
+                break
+            }
+            mGlobals.setAvatar(activeBot)
+            mAvatarIcon = mGlobals.getAvatar()?.icon ?? mAvatarIcon
+            mDisclaimerText = mGlobals.getAvatar()?.disclaimer ?? mDisclaimerText
+            mDefaultAltText = mGlobals.getAvatar()?.description ?? mDefaultAltText
+            mDefaultAltTitle = mGlobals.getAvatar()?.purpose ?? mDefaultAltText
             instructions.push(...configInstructions)
             messages.push(...responses ?? failsafeResponses)
             mMissions.push(...missions)
