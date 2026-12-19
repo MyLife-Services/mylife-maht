@@ -467,19 +467,26 @@ class Bot {
 			...this.botCore,
 		}
 	}
+	/**
+	 * Gets the core bot object, which includes all essential properties of the bot: { access, activeItemId, buttons, description, disclaimer, flags, icon, id, itemForms, name, options, overrideRoutineGreeting, prompts, purpose, retirable, skills, type, url, version, }
+	 * @getter
+	 */
 	get botCore(){
-		const { access, activeItemId, buttons, card, description, flags, icon, id, itemForms, name, options, purpose, retirable, skills, type, url, } = this
+		const { access, activeItemId, buttons, card, description, disclaimer, flags, icon, id, itemForms, name, options, overrideRoutineGreeting, prompts, purpose, retirable, skills, type, url, } = this
 		return {
 			access,
 			activeItemId,
 			buttons,
 			description,
+			disclaimer,
 			flags,
 			icon,
 			id,
 			itemForms,
 			name,
 			options,
+			overrideRoutineGreeting,
+			prompts,
 			purpose,
 			retirable,
 			skills,
@@ -490,6 +497,10 @@ class Bot {
 				: this.botVersion
 		}
 	}
+	/**
+	 * Gets the bot's variables from the factory based on bot type, or an empty object if no variables are found. This is _not_ written to local memory space, as it is global, generic and not currently overwritten.
+	 * @getter
+	 */
 	get botVariables(){
 		const { options, } = this
 		const optionVariables = {}
@@ -499,6 +510,10 @@ class Bot {
 		})
 		return optionVariables
 	}
+	/**
+	 * Gets the bot's version from the factory based on bot type, or an empty string if no version is found. This is _not_ written to local memory space, as it is global, generic and not currently overwritten.
+	 * @getter
+	 */
 	get botVersion(){
 		return String(this.#factory.botVersion(this.type))
 	}
