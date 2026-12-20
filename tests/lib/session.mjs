@@ -18,7 +18,7 @@ let cookie = ''
  * Automatically logs every request/response pair to context.apiLog.
  * Credentials (passphrase) are redacted in the log.
  * @param {string} path - Path relative to BASE_URL
- * @param {object} options - fetch options
+ * @param {Object} options - fetch options
  * @returns {Promise<object>} - Parsed JSON response body
  */
 export async function request(path, options={}){
@@ -85,7 +85,7 @@ export async function authenticate(){
  * @param {string} movement - Movement identifier, e.g. '03'
  * @param {'synthetic'|'biographer'|'avatar'|'system'} role - Who is speaking
  * @param {string} message - The message text (stripped of HTML)
- * @param {object} meta - Optional metadata: { exchange, section, instructions, note }
+ * @param {Object} meta - Optional metadata: { exchange, section, instructions, note }
  */
 export function logTurn(movement, role, message, meta={}){
     context.conversationLog.push({

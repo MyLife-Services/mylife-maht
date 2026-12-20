@@ -6,9 +6,9 @@
 /**
  * Evaluates a single section within a movement.
  * @param {string} name - Section name
- * @param {object} response - Raw API response
+ * @param {Object} response - Raw API response
  * @param {Function} understand - Evaluator: receives response, returns { passed, learned, notes }
- * @returns {object} - { name, passed, learned, notes }
+ * @returns {Object} - { name, passed, learned, notes }
  */
 export function section(name, response, understand){
     const { passed, learned={}, notes='' } = understand(response)
@@ -24,8 +24,8 @@ export function section(name, response, understand){
  * Prints the full movement report after all sections complete.
  * Documents what the synthetic consumer has learned from the performance.
  * @param {string} name - Movement name
- * @param {object[]} sections - Array of section results
- * @returns {object} - { passed, tally, sections }
+ * @param {Object[]} sections - Array of section results
+ * @returns {Object} - { passed, tally, sections }
  */
 export function movementReport(name, sections){
     const passed = sections.filter(s=>s.passed).length

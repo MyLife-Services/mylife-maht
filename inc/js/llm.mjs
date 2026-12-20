@@ -54,8 +54,8 @@ class LLMServices {
     /* public methods */
     /**
      * Appends a superseding `system` message to an existing conversation, used when bot instructions change mid-conversation (e.g., bot_name).
-     * @param {String} conversation_id - OpenAI conversation id (`conv_`)
-     * @param {String} updates - The complete, current instructions
+     * @param {string} conversation_id - OpenAI conversation id (`conv_`)
+     * @param {string} updates - The complete, current instructions
      * @returns {Promise<boolean>} - `true` if appended
      */
     async addSystemMessage(conversation_id, updates){
@@ -101,7 +101,7 @@ class LLMServices {
      * @param {string} conversation_id - conversation id
      * @param {Bot} Bot - Required for Conversation creation
      * @param {string} messages - array of messages (optional)
-     * @param {object} options - modernization options (optional) { compactionThreshold: integer, exchangeFidelty: integer, forceNew: boolean, metadata: object, }
+     * @param {Object} options - modernization options (optional) { compactionThreshold: integer, exchangeFidelty: integer, forceNew: boolean, metadata: object, }
      * @returns {Promise<Object>} - openai conversation object
      */
     async conversation(conversation_id, Bot, messages=[], options={}){
@@ -138,7 +138,7 @@ class LLMServices {
     /**
      * Extracts response from LLM response object.
      * @param {Object[]} responses - Array of LLM response objects
-     * @param {String} provider - LLM provider
+     * @param {string} provider - LLM provider
      * @returns {Array} - Array of extracted string responses
      */
     extractResponses(llmResponses, provider){
@@ -319,7 +319,7 @@ class LLMServices {
      * @documentation [OpenAI API Reference: Vector Stores](https://platform.openai.com/docs/api-reference/vector-stores)
      * @documentation [file_search Quickstart](https://platform.openai.com/docs/assistants/tools/file-search/quickstart)
      * @param {string} vectorstoreId - Vector store ID from OpenAI
-     * @param {object} files - as seems to be requested by api: { files, fileIds, }
+     * @param {Object} files - as seems to be requested by api: { files, fileIds, }
      * @returns {Promise<object>} - The outcome of the upload { vectorstoreId, response, success, }
      */
     async upload(vectorstoreId, files){
@@ -393,8 +393,8 @@ async function mCallDelete(openai, conversation_id, response_id, call_ids, delet
  * @param {string} conversation_id - conversation id
  * @param {Bot} Bot - Required for Conversation creation
  * @param {Object[]|string} messages - message(s) (optional)
- * @param {object} options - modernization options (optional) { compactionThreshold: integer, exchangeFidelty: integer, forceNew: boolean, metadata: object, }
- * @returns {object} - OpenAI `conversation` object
+ * @param {Object} options - modernization options (optional) { compactionThreshold: integer, exchangeFidelty: integer, forceNew: boolean, metadata: object, }
+ * @returns {Object} - OpenAI `conversation` object
  */
 async function mConversation(openai, conversation_id, Bot, messages=[], options={}){
     options.metadata ??= {}
@@ -424,7 +424,7 @@ async function mConversation(openai, conversation_id, Bot, messages=[], options=
  * Compacts a conversation for recreation according to options.
  * @param {Bot} Bot - Bot to perform message summarization
  * @param {Object[]} messages - Array of OpenAI InputItems
- * @param {object} options - Options for compaction { compactionThreshold=mCompactionThreshold, exchangeFidelity=mExchangeFidelity, }
+ * @param {Object} options - Options for compaction { compactionThreshold=mCompactionThreshold, exchangeFidelity=mExchangeFidelity, }
  * @returns {Promise<Object[]>} - Array of OpenAI Input Items
  */
 async function mConversationCompaction(Bot, messages, options){
@@ -506,7 +506,7 @@ async function mConversationDelete(openai, conversation_id){
 }
 /**
  * Converts an OpenAI message API return content to an input-able format.
- * @param {object} item - the OpenAI object that defines the message or function call
+ * @param {Object} item - the OpenAI object that defines the message or function call
  * @returns {object|undefined} - trimmed object for input through OpenAI API. Message: `{ detail, file_id, image_url, role, text, *type, }`; Function: `{ arguments, *call_id, name, output, *type, }`
  */
 function mConversationInputItem(item){
@@ -580,7 +580,7 @@ function mConversationInputItem(item){
  * @param {OpenAI} openai - openai object
  * @param {string} conversation_id - conversation id
  * @param {Bot} Bot - Required for Conversation creation
- * @param {object} options - modernization options (optional) { compactionThreshold: integer, deleteSource: boolean, exchangeFidelty: integer, forceNew: boolean, metadata: object, }
+ * @param {Object} options - modernization options (optional) { compactionThreshold: integer, deleteSource: boolean, exchangeFidelty: integer, forceNew: boolean, metadata: object, }
  * @returns {Promise<object>} - openai `conversation` object
  */
 async function mConversationModernize(openai, conversation_id, Bot, options={}){
@@ -649,10 +649,10 @@ function mConversationVersionCheck(conversationVersion, currentVersion=mOpenAIAp
 }
 /**
  * Converts tool response to a sanitized format for LLM response generation. This is required as tools can return a variety of content, but LLM response generation requires a consistent format.
- * @param {object} llmProvider - LLM provider object { *model, *provider, *type, variables, version, }
- * @param {object} toolResponse - The MyLife response from the tool function call
- * @param {object} providerOptions - Additional options for specific LLM providers, such as call_id
- * @returns {object} - Sanitized tool response in expected format for LLM response generation
+ * @param {Object} llmProvider - LLM provider object { *model, *provider, *type, variables, version, }
+ * @param {Object} toolResponse - The MyLife response from the tool function call
+ * @param {Object} providerOptions - Additional options for specific LLM providers, such as call_id
+ * @returns {Object} - Sanitized tool response in expected format for LLM response generation
  */
 function mConvertToolResponse(llmProvider, toolResponse, providerOptions={}){
     const provider = typeof llmProvider==='string'
@@ -738,7 +738,7 @@ async function mMessages(openai, conversation_id, msg_id, order='desc'){
  * @param {string} provider - LLM provider
  * @param {string} message - message text 
  * @param {string} response_id - response id to associate with message for traceability (optional)
- * @returns {object} - synthetic openai `message` object
+ * @returns {Object} - synthetic openai `message` object
  */
 function mMessageConvert(provider, message, response_id){
     let messageConverted = {}
@@ -762,9 +762,9 @@ function mMessageConvert(provider, message, response_id){
  * Consumes an array of messages and returns a string transcript.
  * @modular
  * @stub - include multiple providers
- * @param {String} provider - LLM Provider
+ * @param {string} provider - LLM Provider
  * @param {Object[]} messages - Array of messages to generate flat transcript
- * @returns {String} - The complete transcript based on messages
+ * @returns {string} - The complete transcript based on messages
  */
 function mMessagesTranscript(provider, messages){
     let transcript = messages
@@ -787,11 +787,11 @@ function mMessagesTranscript(provider, messages){
 /**
  * Creates an OpenAI request with member input. Appends to Conversation in OpenAI.
  * @param {OpenAI} openai - openai object
- * @param {object} llmProvider - LLM provider object
+ * @param {Object} llmProvider - LLM provider object
  * @param {Bot} Bot - The requested Bot object
  * @param {string|object[]} input - Member input text, be it one message or multiple (=JSON.stringify())
- * @param {object} options - Request options (optional) `{ conversation_id, max_output_tokens, metadata, promptVariable, }`
- * @returns {object} - [openai `response` object](https://platform.openai.com/docs/api-reference/responses/object?lang=javascript)
+ * @param {Object} options - Request options (optional) `{ conversation_id, max_output_tokens, metadata, promptVariable, }`
+ * @returns {Object} - [openai `response` object](https://platform.openai.com/docs/api-reference/responses/object?lang=javascript)
  */
 async function mResponse(openai, llmProvider={}, Bot, input, options={}){
         let response={}

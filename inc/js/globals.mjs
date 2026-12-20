@@ -36,7 +36,7 @@ class Globals extends EventEmitter {
 	/**
 	 * Get a GPT Javascript function by name.
 	 * @param {string} name - the name of the function to retrieve
-	 * @returns {object} - {type: 'function', function, } - the function object
+	 * @returns {Object} - {type: 'function', function, } - the function object
 	 */
 	botTool(name){
 		let response
@@ -126,8 +126,8 @@ class Globals extends EventEmitter {
 	}
 	/**
 	 * Populate an object with data, alters in place the incoming class instance.
-	 * @param {object} obj - Object to populate
-	 * @param {object} data - Data to populate object with
+	 * @param {Object} obj - Object to populate
+	 * @param {Object} data - Data to populate object with
 	 * @param {Array} immutableFields - Fields that should not be altered, and are removed from update
 	 * @returns {void}
 	 */
@@ -172,9 +172,9 @@ class Globals extends EventEmitter {
 	}
 	/**
 	 * Sanitize an object by removing forbidden Cosmos fields and undefined/null values.
-	 * @param {object} obj - Object variables to sanitize
+	 * @param {Object} obj - Object variables to sanitize
 	 * @param {Array} immutableFields - Fields that should not be altered, and are removed from update
-	 * @returns {object} - Sanitized data object
+	 * @returns {Object} - Sanitized data object
 	 */
 	sanitize(obj, immutableFields=[]){
 		if(!obj || typeof obj!=='object')

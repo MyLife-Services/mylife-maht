@@ -291,8 +291,8 @@ class MyLife extends Organization {	// form=server
 	 * Submits and returns the journal or diary entry to MyLife via API.
 	 * @public
 	 * @todo - consent check-in with spawned Member Avatar
-	 * @param {object} summary - Object with story summary and metadata
-	 * @returns {object} - The story document from Cosmos.
+	 * @param {Object} summary - Object with story summary and metadata
+	 * @returns {Object} - The story document from Cosmos.
 	 */
 	async entry(summary){
 		if(!summary.mbr_id?.length)
@@ -342,7 +342,7 @@ class MyLife extends Organization {	// form=server
 	/**
 	 * Registers a new candidate to MyLife membership
 	 * @public
-	 * @param {object} candidate { 'avatarName': string, 'email': string, 'humanName': string, }
+	 * @param {Object} candidate { 'avatarName': string, 'email': string, 'humanName': string, }
 	 */
 	async registerCandidate(candidate){
 		return await this.#factory.registerCandidate(candidate)
@@ -351,8 +351,8 @@ class MyLife extends Organization {	// form=server
 	 * Submits and returns the memory to MyLife via API.
 	 * @public
 	 * @todo - consent check-in with spawned Member Avatar
-	 * @param {object} summary - Object with story summary and metadata
-	 * @returns {object} - The story document from Cosmos.
+	 * @param {Object} summary - Object with story summary and metadata
+	 * @returns {Object} - The story document from Cosmos.
 	 */
 	async memory(summary){
 		if(!summary.mbr_id?.length)
@@ -365,8 +365,8 @@ class MyLife extends Organization {	// form=server
 	}
 	/**
 	 * Submits and returns a summary to MyLife via API.
-	 * @param {object} summary - Object with story summary and metadata
-	 * @returns {object} - The story document from Cosmos.
+	 * @param {Object} summary - Object with story summary and metadata
+	 * @returns {Object} - The story document from Cosmos.
 	 */
 	async summary(summary){
 		const {
@@ -399,7 +399,7 @@ class MyLife extends Organization {	// form=server
 	/* getters/setters */
 	/**
 	 * Gets MyLife agent role, refers to server entity Maht/MyLife
-	 * @returns {object} returns { role: 'system', content: 'I am <||Q||>, AI-Agent for the nonprofit member organization MyLife' }
+	 * @returns {Object} returns { role: 'system', content: 'I am <||Q||>, AI-Agent for the nonprofit member organization MyLife' }
 	*/
 	get agentRole(){
 		switch(this.being){

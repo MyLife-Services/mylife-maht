@@ -159,7 +159,7 @@ class Conversation extends EventEmitter {
     }
     /**
      * Sets the thread instance for the conversation.
-     * @param {object} thread - The thread instance
+     * @param {Object} thread - The thread instance
      * @returns {void}
      */
     setThread(thread){
@@ -284,7 +284,7 @@ class Conversation extends EventEmitter {
 /**
  * Message class
  * @class
- * @param {object} obj - The object to construct the message from
+ * @param {Object} obj - The object to construct the message from
  */
 class Message extends EventEmitter {
     #being='message'
@@ -326,7 +326,7 @@ class Message extends EventEmitter {
     }
     /**
      * Get the message in micro format for storage.
-     * @returns {object} - The message in micro format
+     * @returns {Object} - The message in micro format
      */
     get messageCore(){
         return {
@@ -390,7 +390,7 @@ class Item extends EventEmitter {
     #version
     /**
      * @constructor
-     * @param {object} item - Data object (optional)
+     * @param {Object} item - Data object (optional)
      * @param {Avatar} avatar - The Member Avatar instance
      */
     constructor(item, avatar){
@@ -459,8 +459,8 @@ class Item extends EventEmitter {
     }
     /**
      * Update the item with valid new data.
-     * @param {object} data - Data object to update instance
-     * @param {Boolean} save - Save the item after update, default: `true`
+     * @param {Object} data - Data object to update instance
+     * @param {boolean} save - Save the item after update, default: `true`
      * @returns {Promise<void>}
      */
     async update(data, save=true){
@@ -648,7 +648,7 @@ class Share extends EventEmitter {
     #voice
     /**
      * @constructor
-     * @param {object} share - The Share data core object
+     * @param {Object} share - The Share data core object
      * @returns {Share}
      */
     constructor(share){
@@ -680,7 +680,7 @@ class Share extends EventEmitter {
     /* public functions */
     /**
      * Initialize the share with the filled Share instance. This is the sanitized version of the Item.
-     * @param {object} shareData - The secondary share data
+     * @param {Object} shareData - The secondary share data
      * @returns {Promise<Share>}
      */
     init(shareData){
@@ -698,7 +698,7 @@ class Share extends EventEmitter {
     }
     /**
      * Accept the warnings for the share.
-     * @param {Boolean} acceptance - Acceptance of warnings
+     * @param {boolean} acceptance - Acceptance of warnings
      * @returns {void}
      */
     acceptWarnings(){
@@ -707,7 +707,7 @@ class Share extends EventEmitter {
     }
     /**
      * Add a variable to the share.
-     * @param {object} obj - Key/Value pair of variables to add to the share
+     * @param {Object} obj - Key/Value pair of variables to add to the share
      * @returns {void}
      */
     addVariable(obj){
@@ -721,8 +721,8 @@ class Share extends EventEmitter {
     }
     /**
      * Validate guess of Member name based on the input.
-     * @param {String} input - The input to validate against the Member name
-     * @returns {Boolean}
+     * @param {string} input - The input to validate against the Member name
+     * @returns {boolean}
      */
     guessMember(input){
         this.#guesses++
@@ -756,7 +756,7 @@ class Share extends EventEmitter {
     }
     /**
      * Save the Conversation to the member's datacore.
-     * @param {object} data - Data object describing fields to be saved (optional), defaults to allowable fields
+     * @param {Object} data - Data object describing fields to be saved (optional), defaults to allowable fields
      * @returns {Promise<void>}
      */
     async save(){
@@ -780,8 +780,8 @@ class Share extends EventEmitter {
     }
     /**
      * Update the share with valid new data.
-     * @param {object} data - Data object to update instance
-     * @param {Boolean} save - Save the share after update, default: `true`
+     * @param {Object} data - Data object to update instance
+     * @param {boolean} save - Save the share after update, default: `true`
      * @returns {Promise<void>}
      */
     async update(data, save=true){
@@ -963,7 +963,7 @@ function mAssignContent(obj){
  * @param {Guid} activeBotId - The Active Bot id property
  * @param {string} activeBotType - The Active Bot type property, defaults to 'server'
  * @param {number} processStartTime - The time the process started, defaults to function call
- * @returns {object} - The pruned message object
+ * @returns {Object} - The pruned message object
  */
 function mPruneMessage(message, type='chat', activeBotId, activeBotType='server', processStartTime=Date.now()){
     /* parse message */
@@ -1036,9 +1036,9 @@ async function mSaveConversation(Conversation, factory){
 }
 /**
  * Validate a guess against a Member name.
- * @param {String} memberName - The Member name to validate
- * @param {String} input - The input to validate against Member name
- * @returns {Boolean}
+ * @param {string} memberName - The Member name to validate
+ * @param {string} input - The input to validate against Member name
+ * @returns {boolean}
  */
 function mValidateGuess(memberName, input){
     const nameWords = memberName.trim().toLowerCase().split(/\s+/)

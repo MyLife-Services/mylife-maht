@@ -146,7 +146,7 @@ class BotFactory extends EventEmitter{
 	 * Returns bot buttons for a given bot type, if they exist in the bot instructions.
 	 * @public
 	 * @param {string} type - The bot type
-	 * @return {object[]} - The bot buttons
+	 * @return {Object[]} - The bot buttons
 	 */
 	botButtons(type){
 		return this.botTemplate(type)?.buttons ?? []
@@ -188,8 +188,8 @@ class BotFactory extends EventEmitter{
 	}
 	/**
 	 * Get the template version of a template node system label when updating underlying value.
-	 * @param {String} node - Node name to retrieve label
-	 * @returns {String} - The System label; note that variable content goes after the string
+	 * @param {string} node - Node name to retrieve label
+	 * @returns {string} - The System label; note that variable content goes after the string
 	 */
 	botInstructionNodeLabel(node, type){
 		const { replacements=[], references=[], } = this.botTemplate(type)?.instructions ?? {}
@@ -242,7 +242,7 @@ class BotFactory extends EventEmitter{
 	 * Returns bot options, which are a distilled version of the bot instructions meant to be more easily parsed by a bot instance and used for decision-making and prompting.
 	 * @public
 	 * @param {string} type - The bot type
-	 * @return {object[]} - The bot options
+	 * @return {Object[]} - The bot options
 	 */
 	botOptions(type){
 		return this.botTemplate(type)?.options ?? []
@@ -259,7 +259,7 @@ class BotFactory extends EventEmitter{
 	 * Returns bot shadows for a given bot type, if they exist in the bot instructions.
 	 * @public
 	 * @param {string} type - The bot type
-	 * @returns {object[]} - The bot shadows
+	 * @returns {Object[]} - The bot shadows
 	 */
 	botShadows(type){
 		return this.botTemplate(type)?.shadows ?? []
@@ -268,7 +268,7 @@ class BotFactory extends EventEmitter{
 	 * Returns bot complete build Template.
 	 * @public
 	 * @param {string} type - The bot type
-	 * @returns {object[]} - The bot shadows
+	 * @returns {Object[]} - The bot shadows
 	 */
 	botTemplate(type=mDefaultBotType){
 		return mBotInstructions[type] ?? {}
@@ -276,10 +276,10 @@ class BotFactory extends EventEmitter{
 	/**
 	 * Returns bot toolset, either as a direct array or a completed JSON version of tool specifics from JSON-SCHEMA files.
 	 * @public
-	 * @param {String} type - The bot type
+	 * @param {string} type - The bot type
 	 * @param {String[]} overrides - any local or data-specific tool additions (optional)
 	 * @param {Object} options - specific options related to blocking (optional)
-	 * @param {Boolean} expanded - Whether to return full tool instructions or not; defaults to `true`
+	 * @param {boolean} expanded - Whether to return full tool instructions or not; defaults to `true`
 	 * @return {Object[]} - The bot tools, either as an array of tool names or an array of tool instruction objects depending on `expanded` parameter
 	 */
 	botTools(type, overrides=[], options={}, expanded=true){
@@ -377,7 +377,7 @@ class BotFactory extends EventEmitter{
 	}
     /**
      * Get member collection items.
-     * @param {String} type - The type of collection to retrieve, `false`-y = all
+     * @param {string} type - The type of collection to retrieve, `false`-y = all
      * @returns {Promise<Array>} - The collection items (no wrapper)
      */
 	async collections(type){
@@ -460,7 +460,7 @@ class BotFactory extends EventEmitter{
 	/**
 	 * Retrieves a share object and its associated item from the database.
 	 * @param {Guid} sid - The share id
-	 * @param {String} mbr_id - The member id
+	 * @param {string} mbr_id - The member id
 	 * @returns {Object} - The share object from database with Item in-built
 	 */
 	async getShare(sid, mbr_id=this.mbr_id, type){
@@ -540,7 +540,7 @@ class BotFactory extends EventEmitter{
 	/**
 	 * Gets a collection of stories of a certain format.
 	 * @param {string} form - The form of the stories to retrieve
-	 * @returns {object[]} - The stories
+	 * @returns {Object[]} - The stories
 	 */
 	async stories(form){
 		return await this.dataservices.getItemsByFields(
@@ -710,7 +710,7 @@ class AgentFactory extends BotFactory {
 	}
 	/**
 	 * Compacts messages by sending them to the LLM with a prompt to return a condensed version that maintains all important information. This is useful for reducing token usage while preserving key details in conversations.
-	 * @param {String} transcript - Message transcript to summarize
+	 * @param {string} transcript - Message transcript to summarize
 	 * @returns {Promise<String>} - Intelligent summarization of content
 	 */
 	async compactMessages(transcript){
@@ -843,7 +843,7 @@ class AgentFactory extends BotFactory {
 	}
 	/**
 	 * Creates the member instance.
-	 * @param {String} mbr_id - The member id
+	 * @param {string} mbr_id - The member id
 	 * @returns {Promise<Avatar>} - The Member Avatar instance
 	 */
 	async getMemberAvatar(mbr_id){

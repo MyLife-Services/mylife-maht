@@ -46,9 +46,9 @@ export class EvolutionAgent extends EventEmitter {
     }
     /**
      * Proxy to process a Contribution. First update the Contribution object, determining if the Contribution stage is updated. Then evaluate Evolution phase for completeness and advancement.
-     * @param {object} _current - Contribution object { category, contributionId, message }
-     * @param {object} _proposed - Contribution object { category, contributionId, message }
-     * @returns {object} The updated Contribution instantiation.
+     * @param {Object} _current - Contribution object { category, contributionId, message }
+     * @param {Object} _proposed - Contribution object { category, contributionId, message }
+     * @returns {Object} The updated Contribution instantiation.
      */
     setContribution(_current, _proposed) {
         mSetContribution(this, _current, _proposed)
@@ -252,7 +252,7 @@ function mFormatCategory(_category) {
  * @emits {_emit_text} - Emitted when an object is logged.
  * @param {string} _emit_text - The text to emit.
  * @param {EvolutionAgent} evoAgent - `this` Evolution Assistant.
- * @param {object} _object - The object to log, if not evoAgent.
+ * @param {Object} _object - The object to log, if not evoAgent.
 */
 function mLog(_emit_text,evoAgent,_object) {
     if(_emit_text) evoAgent.emit(_emit_text, _object??evoAgent) // incumbent upon EvoAgent to incorporate child emissions into self and _then_ emit here
@@ -262,9 +262,9 @@ function mLog(_emit_text,evoAgent,_object) {
  * @module
  * @param {EvolutionAgent} evoAgent - `this` Evolution Assistant.
  * @param {Array} _contributions - The contributions array.
- * @param {object} _current - Contribution object { category, contributionId, message }
- * @param {object} _proposed - Contribution object { category, contributionId, message }
- * @returns {object} The updated Contribution instantiation.
+ * @param {Object} _current - Contribution object { category, contributionId, message }
+ * @param {Object} _proposed - Contribution object { category, contributionId, message }
+ * @returns {Object} The updated Contribution instantiation.
 */
 function mSetContribution(evoAgent, _current, _proposed) {
     /* update Contribution */

@@ -54,7 +54,7 @@ async function experienceBuilder(ctx){
  * @param {Koa} ctx - Koa Context object.
  * @returns {Object[]} - Array of Cast Objects.
  * @property {array} cast - Experience cast array.
- * @property {object} navigation - Navigation object (optional - for interactive display purposes only).
+ * @property {Object} navigation - Navigation object (optional - for interactive display purposes only).
  */
 async function experienceCast(ctx){
     await mAPIKeyValidation(ctx)
@@ -68,7 +68,7 @@ async function experienceCast(ctx){
  * @returns {Promise<object>} - Promise object represents object with following properties.
  * @property {boolean} success - Success status.
  * @property {array} events - Array of next Event(s).
- * @property {object} scene - Scene data, regardless if "current" or new.
+ * @property {Object} scene - Scene data, regardless if "current" or new.
  */
 async function experience(ctx){
     await mAPIKeyValidation(ctx)
@@ -134,10 +134,10 @@ async function experiencesLived(ctx){
 /**
  * Validates member key and returns member data. Leverages the key validation structure to ensure payload is liegimate. Currently in use by OpenAI GPT and local Postman instance.
  * @param {Koa} ctx - Koa Context object
- * @returns {object} - Object with following properties.
+ * @returns {Object} - Object with following properties.
  * @property {boolean} success - Success status.
  * @property {string} message - Message to querying intelligence.
- * @property {object} data - Consented Member data.
+ * @property {Object} data - Consented Member data.
  */
 async function keyValidation(ctx){
     await mAPIKeyValidation(ctx)
@@ -275,7 +275,7 @@ async function sharedMemory(ctx){
  * Validates api token.
  * @module
  * @public
- * @param {object} ctx Koa context object
+ * @param {Object} ctx Koa context object
  * @param {function} next Koa next function
  * @returns {function} Koa next function
  */

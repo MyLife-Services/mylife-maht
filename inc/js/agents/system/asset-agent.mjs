@@ -91,7 +91,7 @@ class AssetAgent {
 	/**
 	 * Takes an uploaded file object and extracts relevant file properties.
 	 * @param {File} file - File object
-	 * @returns {object} - Extracted file object.
+	 * @returns {Object} - Extracted file object.
 	 */
 	#extractFile(file){
 		if(!file)

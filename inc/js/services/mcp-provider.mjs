@@ -12,7 +12,7 @@ class mcpProvider {
 	#toolName
 	/**
 	 * Constructor for the mcpProvider class.
-	 * @param {object} llm_providers - The LLM providers object containing connection type, authentication, endpoint, and type.
+	 * @param {Object} llm_providers - The LLM providers object containing connection type, authentication, endpoint, and type.
 	 */
 	constructor(llm_provider){
 		const { _connectionType, authentication, endpoint, toolName, type='system-avatar', } = llm_provider

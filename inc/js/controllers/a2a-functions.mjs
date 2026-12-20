@@ -300,7 +300,7 @@ async function a2aExternalRequest(messageId, skillId='chat', request, url){
 }
 /**
  * Standardizes an A2A card to ensure consistent property names and structure.
- * @param {object} card - Agent data
+ * @param {Object} card - Agent data
  * @returns {object|null} - The standardized A2A card
  */
 function standardizeA2ACard(card){
@@ -354,8 +354,8 @@ function standardizeA2ACard(card){
 /**
  * Handles the A2A request for a specific agent and skill.
  * @param {Koa} ctx - Koa context
- * @param {String} agentId - The ID of the agent
- * @param {String} skillId - The ID of the skill
+ * @param {string} agentId - The ID of the agent
+ * @param {string} skillId - The ID of the skill
  * @param {Object} params - The parameters for the request
  * @returns {Promise<Parts[]>} - The A2A response parts
  */
@@ -442,8 +442,8 @@ async function botProxyRefresh(ctx){
 /**
  * Converts MCP data to A2A data.
  * @param {Koa} ctx - Koa context
- * @param {object} mcpData - The MCP data to convert
- * @returns {object[]} - The converted A2A data
+ * @param {Object} mcpData - The MCP data to convert
+ * @returns {Object[]} - The converted A2A data
  */
 function convertMCPToA2A(ctx, mcpData){
     const { data, error, instruction, kind, preface, response, result, success, tool, } = mcpData
@@ -535,7 +535,7 @@ function convertMCPToA2A(ctx, mcpData){
  * @param {Guid|null} messageId - The id of the message, if null a new Guid will be created
  * @param {string|null} method - The method to call, defaults to `message/send`
  * @param {string|null} request - The request to pass to external agent
- * @returns {object} - The A2A JSON-RPC message object
+ * @returns {Object} - The A2A JSON-RPC message object
  */
 function createA2ARequest(id=crypto.randomUUID(), messageId=crypto.randomUUID(), method, request){
     console.log('createA2ARequest', { id, messageId, method, request, })
@@ -566,9 +566,9 @@ function createA2ARequest(id=crypto.randomUUID(), messageId=crypto.randomUUID(),
 }
 /**
  * Extracts the parameters from a skill and data part.
- * @param {object} skill - The skill object
- * @param {object} dataPart - The data part object
- * @returns {object} - The extracted parameters
+ * @param {Object} skill - The skill object
+ * @param {Object} dataPart - The data part object
+ * @returns {Object} - The extracted parameters
  */
 function extractParameters(skill, dataPart){
     let params = dataPart?.parameters
@@ -658,7 +658,7 @@ function findContract(contractId){
  * Logs a history item for a specific message ID.
  * @param {Koa} ctx - The Koa context
  * @param {string} messageId - The ID of the message
- * @param {object} data - The data to log
+ * @param {Object} data - The data to log
  * @returns {void}
  */
 function historyLogItem(ctx, messageId, data){
@@ -702,7 +702,7 @@ function makeUrlAbsolute(url){
  * @param {any} content - Response from A2A agent
  * @param {Guid|null} messageId - The ID of the message
  * @param {Guid|null} id - The ID of the request
- * @returns {object} - Parsed response object { response, success, }
+ * @returns {Object} - Parsed response object { response, success, }
  */
 function parseA2AResponse(content, messageId, id){
     let parsed,
@@ -760,7 +760,7 @@ function parseA2AResponse(content, messageId, id){
 /**
  * Reduces an array of data parts into a single object.
  * @param {Array} dataArray - An array of data parts to reduce
- * @returns {object} - The reduced data object
+ * @returns {Object} - The reduced data object
  */
 function reduceDataArray(dataArray){
     const data = dataArray.reduce((acc, part)=>{
@@ -779,7 +779,7 @@ function reduceDataArray(dataArray){
  * @param {number} status - HTTP status code
  * @param {number} code - Error code
  * @param {string} message - Error message
- * @param {object} [data] - Additional error data
+ * @param {Object} [data] - Additional error data
  * @returns {void}
  */
 function sendError(ctx, status, code, message, data){

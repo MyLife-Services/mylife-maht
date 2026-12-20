@@ -39,8 +39,8 @@ class ConnectorAgent {
     /* public functions */
     /**
      * Create a proxy bot from external agent card URL.
-     * @param {object} botData - The bot data
-     * @property {object} auth - The authentication data, if required
+     * @param {Object} botData - The bot data
+     * @property {Object} auth - The authentication data, if required
      * @property {string} id - The teamId agent is assigned to
      * @property {string} type - only 'proxy' supported
      * @property {string} url - The external A2A *agent card* URL

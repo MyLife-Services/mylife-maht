@@ -63,8 +63,8 @@ class Datamanager {
 	 * Deletes a specific item from container.
 	 * @param {guid} id - The item id to delete.
 	 * @param {string} containerId - The container to use, defaults to `this.containerDefault`
-	 * @param {object} options - The request options, defaults to `this.requestOptions`
-	 * @returns {Boolean} - Whether operation was successful and item was deleted, i.e., has no resource
+	 * @param {Object} options - The request options, defaults to `this.requestOptions`
+	 * @returns {boolean} - Whether operation was successful and item was deleted, i.e., has no resource
 	 */
 	async deleteItem(id, containerId=this.containerDefault, partitionId=this.#partitionId){
 		const { resource } = await this.#containers[containerId]
@@ -76,8 +76,8 @@ class Datamanager {
 	 * Retreives specific item from container.
 	 * @param {guid} id - The item id to retrieve. 
 	 * @param {string} containerId - The container to use, defaults to `this.containerDefault`.
-	 * @param {object} options - The request options, defaults to `this.requestOptions`.
-	 * @returns {object} The document JSON item retrieved.
+	 * @param {Object} options - The request options, defaults to `this.requestOptions`.
+	 * @returns {Object} The document JSON item retrieved.
 	 */
 	async getItem(id, containerId=this.containerDefault, options=this.requestOptions){	//	quick, inexpensive read; otherwise use getItems
 		const partitionKey = options?.partitionKey
@@ -161,8 +161,8 @@ class Datamanager {
 	}
 	/**
 	 * Pushes an item into a container.
-	 * @param {object} item - The item to push into the container.
-	 * @param {String} containerId - The container to push the item into, defaults to `this.containerDefault`.
+	 * @param {Object} item - The item to push into the container.
+	 * @param {string} containerId - The container to push the item into, defaults to `this.containerDefault`.
 	 * @returns {Promise<object>} - The document JSON item pushed.
 	 */
 	async pushItem(item, containerId=this.containerDefault){
@@ -182,7 +182,7 @@ class Datamanager {
 	/**
 	 * Retrieves a share object and its associated item from the database.
 	 * @param {Guid} sid - The share id
-	 * @returns {object} - The share object from database with Item in-built
+	 * @returns {Object} - The share object from database with Item in-built
 	 */
 	async share(sid){
 		const { resource: shareItem } = await this.#containers['shares']
@@ -193,7 +193,7 @@ class Datamanager {
 	/**
 	 * Registers a new candidate to MyLife membership
 	 * @public
-	 * @param {object} _candidate { 'avatarName': string, 'email': string, 'humanName': string, }
+	 * @param {Object} _candidate { 'avatarName': string, 'email': string, 'humanName': string, }
 	 */
 	async registerCandidate(_candidate){
 		const { resource: doc } = await this.#containers['registration']

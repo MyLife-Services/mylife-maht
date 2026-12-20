@@ -91,8 +91,8 @@ function addInput(HTMLElement){
 /**
  * Pushes message content to the chat column.
  * @public
- * @param {String} message - The message object to add to column.
- * @param {String} role - The role of the message, default=`agent`
+ * @param {string} message - The message object to add to column.
+ * @param {string} role - The role of the message, default=`agent`
  * @param {number} typeDelay - The delay between typing each character, default=`2`
  * @returns {void}
  */
@@ -102,7 +102,7 @@ function addMessage(message, role, typeDelay){
 /**
  * Pushes an array of messages to the chat column.
  * @param {String[]} messages - The array of string messages to add to the chat column.
- * @param {String} role - The role of the message, uses `type` of bot to trigger CSS
+ * @param {string} role - The role of the message, uses `type` of bot to trigger CSS
  * @param {number} typeDelay - The delay between typing each character, default=`2`
  * @param {number} responseDelay - The delay between each message, default=`3` seconds
  * @returns {void}
@@ -126,7 +126,7 @@ function clearSystemChat(){
 /**
  * Called from setActiveBot, triggers any main interface changes as a result of new selection.
  * @public
- * @param {object} activeBot - The active bot.
+ * @param {Object} activeBot - The active bot.
  * @returns {void}
  */
 function decorateActiveBot(){
@@ -137,9 +137,9 @@ function decorateActiveBot(){
  * Consumes instruction object and performs the requested actions.
  * @todo - all interfaceLocations supported
  * @todo - currently just force-feeding _all_ the functions I need; make more contextual
- * @param {object} instruction - The instruction object
+ * @param {Object} instruction - The instruction object
  * @param {string} interfaceLocation - The interface location, default=`chat`
- * @param {object} additionalFunctions - The additional functions object, coming from other module requests
+ * @param {Object} additionalFunctions - The additional functions object, coming from other module requests
  * @returns {void}
  */
 function enactInstruction(instructions, interfaceLocation='chat', additionalFunctions={}){
@@ -261,7 +261,7 @@ function replaceElement(element, newType, retainValue=true, onEvent, listenerFun
 /**
  * Sets the active item to an `action` determined by the requesting bot.
  * @public
- * @param {object} instructions - The action object describing how to populate { button, callback, icon, status, text, thumb, }.
+ * @param {Object} instructions - The action object describing how to populate { button, callback, icon, status, text, thumb, }.
  * @property {string} button - The button text; if false-y, no button is displayed
  * @property {function} callback - The callback function to execute on button click
  * @property {string} icon - The icon class to display
@@ -501,7 +501,7 @@ async function mAddMemberMessage(event){
 /**
  * Adds specified string message to interface.
  * @param {object|string} message - The message to add to the chat; if object, reduces to `.message` or fails.
- * @param {String} role - The role of the message, default=`agent`
+ * @param {string} role - The role of the message, default=`agent`
  * @param {number} typeDelay - The delay between typing each character, default=`2`
  * @returns {void}
  */

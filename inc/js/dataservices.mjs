@@ -104,8 +104,8 @@ class Dataservices {
 	//	public functions
 	/**
 	 * Upon MyLife account creation, generates `core` and saves to database.
-	 * @param {object} core - Data object containing member's initial core data from which avatar object will be derived
-	 * @returns {object} - The saved avatar data object
+	 * @param {Object} core - Data object containing member's initial core data from which avatar object will be derived
+	 * @returns {Object} - The saved avatar data object
 	 */
 	async addAvatar(core){
 		if(!this.isMyLife)
@@ -114,8 +114,8 @@ class Dataservices {
 	}
 	/**
 	 * Upon MyLife account creation, generates `core` and saves to database.
-	 * @param {object} core - Data object containing member's initial core data
-	 * @returns {object} - The core object
+	 * @param {Object} core - Data object containing member's initial core data
+	 * @returns {Object} - The core object
 	 */
 	async addCore(core){
 		const { id, mbr_id, } = core
@@ -168,7 +168,7 @@ class Dataservices {
 	 * @public
 	 * @param {string} id - The bot id.
 	 * @param {string} type - The bot type.
-	 * @returns {object} - The bot or `undefined` if no bot found.
+	 * @returns {Object} - The bot or `undefined` if no bot found.
 	 */
 	async bot(id, type='personal-avatar'){
 		if(id){
@@ -366,8 +366,8 @@ class Dataservices {
 	}
 	/**
 	 * Creates a new bot in the database.
-	 * @param {object} bot - The bot object to create
-	 * @returns {object} - The bot object
+	 * @param {Object} bot - The bot object to create
+	 * @returns {Object} - The bot object
 	 */
 	async createBot(bot){
 		/* validation */
@@ -440,7 +440,7 @@ class Dataservices {
 	}
 	/**
 	 * Returns the avatar associated with the member.
-	 * @returns {object} - The avatar document or `undefined` if no avatar found.
+	 * @returns {Object} - The avatar document or `undefined` if no avatar found.
 	 */
 	async getAvatar(){
 		const avatar = await this.getAvatars()
@@ -448,7 +448,7 @@ class Dataservices {
 	}
 	/**
 	 * Get all Member Avatars, but given 1-to-1 relationship, only returns first.
-	 * @returns {object} - The avatar document or `undefined` if no avatar found.
+	 * @returns {Object} - The avatar document or `undefined` if no avatar found.
 	 */
 	async getAvatars(){
 		const avatar = await this.getItems('avatar')
@@ -692,7 +692,7 @@ class Dataservices {
      * @async
 	 * @public
      * @param {Object} data - The data to be pushed
-	 * @param {String} container_id - The container to push into
+	 * @param {string} container_id - The container to push into
      * @returns {Promise<Object>} The result of the push operation
      */
 	async pushItem(data, containerId){
@@ -724,7 +724,7 @@ class Dataservices {
 	 * Retrieves a share object and its associated item from the database.
 	 * @param {Guid} sid - The share id
 	 * @param {string} type - The share type
-	 * @returns {object} - The share object from database with Item in-built
+	 * @returns {Object} - The share object from database with Item in-built
 	 */
 	async share(sid, type){
 		const shared = await this.#Datamanager.share(sid, type)
@@ -743,8 +743,8 @@ class Dataservices {
 	}
 	/**
 	 * Sets a bot in the database.
-	 * @param {object} botData - The bot data to update
-	 * @returns {object} - The bot document
+	 * @param {Object} botData - The bot data to update
+	 * @returns {Object} - The bot document
 	 */
 	async updateBot(botData){
 		const { id, type: discardType='avatar', ...updateBotData } = botData
@@ -758,7 +758,7 @@ class Dataservices {
 	/**
 	 * Returns the registration record by Id.
 	 * @param {string} candidateId - Guid for registration record in system container.
-	 * @returns {object} - The registration document, if exists.
+	 * @returns {Object} - The registration document, if exists.
 	 */
 	async validateRegistration(candidateId){
 		const { mbr_id, } = this
@@ -784,12 +784,12 @@ class Dataservices {
 /**
  * Creates new avatar property data package to be consumed by Avatar class `constructor`. Defines critical avatar fields as: ["being", "id", "mbr_id", "name", "names", "nickname", "proxyBeing", "type"].
  * @module
- * @param {object} core - Datacore object, required properties below:
+ * @param {Object} core - Datacore object, required properties below:
  * @property {Guid} avatarId - Avatar id
  * @property {Guid} id - Member core id
  * @property {string} mbr_id - Member id
- * @param {object} Globals - Globals object
- * @returns {object} - Avatar property data package
+ * @param {Object} Globals - Globals object
+ * @returns {Object} - Avatar property data package
  */
 function mAvatarProperties(core, Globals){
 	const {

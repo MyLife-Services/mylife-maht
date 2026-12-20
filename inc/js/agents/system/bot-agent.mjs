@@ -316,8 +316,8 @@ class Bot {
 	}
 	/**
 	 * Get the template version of a template node system label when updating underlying value.
-	 * @param {String} node - Node name to retrieve label
-	 * @returns {String} - The System label; note that variable content goes after the string
+	 * @param {string} node - Node name to retrieve label
+	 * @returns {string} - The System label; note that variable content goes after the string
 	 */
 	instructionNodeLabel(node){
 		return this.#factory.botInstructionNodeLabel(node, this.#type)
@@ -420,7 +420,7 @@ class Bot {
 	}
 	/**
 	 * Takes an array of messages and summarizes the content.
-	 * @param {String} transcript - Message transcript to summarize
+	 * @param {string} transcript - Message transcript to summarize
 	 * @returns {Promise<string>} - Intelligent summarization of content
 	 */
 	async summarizeMessages(transcript){
@@ -685,7 +685,7 @@ class Bot {
 	/**
 	 * Writes bot-specific tool updates to the server
 	 * @private
-	 * @param {Boolean} removeLegacyTools - whether or not to set botData.tools = `undefined`
+	 * @param {boolean} removeLegacyTools - whether or not to set botData.tools = `undefined`
 	 * @returns {Promise<void>}
 	 */
 	async #saveTools(removeLegacyTools=false){
@@ -813,7 +813,7 @@ class BotAgent {
 	 * @param {string} prompt - The prompt for the conversation (optional)
 	 * @param {Object} scriptAdvisorLlmProvider - The script advisor llm provider (optional)
 	 * @param {string} mbr_id - The member id to use for conversation (optional)
-	 * @param {Boolean} useActive - Whether to use the active bot or the avatar bot, defaults to `true`
+	 * @param {boolean} useActive - Whether to use the active bot or the avatar bot, defaults to `true`
 	 * @returns {Promise<Conversation>} - The Conversation instance
 	 */
 	async conversationStart(type='chat', form='system-avatar', prompt, scriptAdvisorLlmProvider, mbr_id, useActive=true){
@@ -1207,7 +1207,7 @@ class BotAgent {
 	/**
 	 * Retrieves list of available MyLife Teams.
 	 * @getter
-	 * @returns {object[]} - The array of MyLife Teams
+	 * @returns {Object[]} - The array of MyLife Teams
 	 */
 	get teams(){
         return this.#teams
@@ -1627,7 +1627,7 @@ async function mInitBots(vectorstore_id, Avatar, factory, llm, teams=[]){
  * Migrates LLM thread/memory to new one, altering Conversation instance when available.
  * @param {Bot} Bot - Bot instance
  * @param {LLMServices} llm - The LLMServices instance
- * @param {Boolean} saveConversation - Whether to save the conversation immediately, defaults to `false`
+ * @param {boolean} saveConversation - Whether to save the conversation immediately, defaults to `false`
  * @returns {Promise<Boolean>} - Whether or not operation was successful
  */
 async function mMigrateChat(Bot, llm, saveConversation=false){

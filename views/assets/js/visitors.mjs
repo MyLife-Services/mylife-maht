@@ -80,8 +80,8 @@ function privacyPolicy(){
 /**
  * Adds a message to the chat column.
  * @private
- * @param {String} message - The message to add to the chat column
- * @param {String} role - The role of the originator of the message
+ * @param {string} message - The message to add to the chat column
+ * @param {string} role - The role of the originator of the message
  * @param {Number} typeDelay - The delay between typing each character
  * @param {Function} callback - The callback function to execute after the message is added
  * @returns {Promise<HTMLElement>} - The chat message element
@@ -139,7 +139,7 @@ async function mAddMessage(message, role='agent', typeDelay=mDefaultTypeDelay, c
  * Adds multiple messages to the chat column.
  * @private
  * @param {Message[]} messages - The messages to add to the chat column
- * @param {String} role - The role of the originator of the message
+ * @param {string} role - The role of the originator of the message
  * @param {Number} typeDelay - The delay between typing each character
  * @param {Number} pause - The delay between each message
  * @returns {Promise<HTMLElement[]>} - The chat message elements

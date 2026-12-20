@@ -15,7 +15,7 @@ class MylifeMemberSession extends EventEmitter {
 	}
 	/**
 	 * Initializes the member session. If `isMyLife`, then session requires chat thread unique to visitor; session has singleton System Avatar who maintains all running Conversations.
-	 * @param {String} mbr_id - Member id to initialize session
+	 * @param {string} mbr_id - Member id to initialize session
 	 * @returns {Promise<MylifeMemberSession>} - Member session instance
 	 */
 	async init(mbr_id=this.mbr_id){
