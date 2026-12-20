@@ -40,6 +40,8 @@ class Bot {
 	#llm
 	#llmProvider
 	#mcpTools=[]
+	#preChatContext = [] // will include any messages needed to get pre-added to /chat conversation (like greeting)
+	#promptVariables = {} // { [key]: { key, value, } }
 	#retirable
 	#toolOptions={}
 	#toolsOverride=[]
@@ -229,19 +231,26 @@ class Bot {
 	}
 	/**
 	 * Retrieves the Conversation instance for this bot, creating a new one if not extant.
-	 * @param {string} message - The member request (optional)
+	 * @param {Object[]} messages - Seed items for a new conversation: { type: 'message', role, content, } (optional)
 	 * @returns {Promise<Conversation>} - The Conversation instance
 	 */
-	async getConversation(message){
+	async getConversation(messages=[]){
+		if(typeof messages === 'string' && messages.length)
+			messages = [messages]
+		if(this.#preChatContext.length){
+			messages.unshift(...this.#preChatContext)
+			this.#preChatContext = []
+		}
 		if(!this.#conversation){
 			const { id, llmProvider, type, } = this
 			let { thread_id, } = this
-			this.#conversation = await mConversationStart('chat', type, this, thread_id, llmProvider, this.#llm, this.#factory, message)
+			this.#conversation = await mConversationStart('chat', type, this, thread_id, llmProvider, this.#llm, this.#factory, messages)
 			if(type!=='proxy' && thread_id!==this.conversation.thread_id)
 				this.setThread(this.conversation.thread_id) // saves new id to bot file
 		}
 		return this.#conversation
-	}/**
+	}
+	/**
 	 * Grants or revokes access to a bot for this proxy Agent.
 	 * @param {Guid} botId - The Bot id
 	 * @param {boolean} grant - Whether to grant or revoke access
@@ -287,6 +296,7 @@ class Bot {
 			} else
 				greetings = [this.greetings[Math.floor(Math.random() * this.greetings.length)]]
 			responses.push(...greetings)
+			this.#preChatContext.push(...responses)
 		}
 		return {
 			firstAccess,
@@ -609,6 +619,34 @@ class Bot {
 	 */
 	get options(){
 		return this.#factory.botOptions(this.type)
+	}
+	get promptVariables(){
+		return this.#promptVariables
+	}
+	/**
+	 * Updates prompt variables with incoming `obj` payload
+	 * @setter
+	 * @param {object|array|string} variables - The prompt variables to set, either as an object of key-value pairs, an array of variable names or objects with name and value, or a single variable name as a string (in which case the value will be pulled from the bot instance)
+	 */
+	set promptVariables(variables){
+		if(!variables)
+			return
+		switch(true){
+			case typeof variables === 'string':
+				this.#promptVariables[variables] = this[variables] ?? ''
+				break
+			case Array.isArray(variables):
+				for(const variable of variables)
+					this.promptVariables = variable
+				break
+			case typeof variables === 'object':
+				if((variables.name || variables.key) && variables.value !== undefined)
+					this.#promptVariables[variables.name ?? variables.key] = variables.value ?? ''
+				else
+					for(const [key, value] of Object.entries(variables))
+						this.#promptVariables[key] = value ?? ''
+				break
+		}
 	}
 	get retirable(){
 		return this.#retirable
