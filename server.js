@@ -176,6 +176,11 @@ setInterval(async _=>{
 		if(now - (_lastAccess ?? 0) > mSessionTimeout){
 			if(avatar)
 				await avatar.campaignServerClose(session)
+			try { // visitor conversations live in the shared system avatar, so end them there; stored transcripts stay
+				await app.context.SystemAvatar.botAgent?.endSession(_sessionId)
+			} catch(error) {
+				console.error(`⏱️ Session ${ sid } conversations not ended:`, error.message)
+			}
 			app.context.MemoryStore.destroy(sid)
 			sessionTracking++
 			console.log(`⏱️ Session expired and cleaned: ${sid}`)
