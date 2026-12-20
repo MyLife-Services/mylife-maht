@@ -307,7 +307,8 @@ class Bot {
 			} else
 				greetings = [this.greetings[Math.floor(Math.random() * this.greetings.length)]]
 			responses.push(...greetings)
-			this.#preChatContext.push(...responses)
+			if(!this.isMyLife) // system bots are shared by all visitors and never chat via `getConversation`, the only reader of this context
+				this.#preChatContext.push(...responses)
 		}
 		return {
 			firstAccess,
@@ -821,14 +822,15 @@ class BotAgent {
 	 * Initializes a conversation, currently only requested by System Avatar, but theoretically could be requested by any externally-facing Member Avatar as well. **note**: not in Q because it does not have a #botAgent yet.
 	 * @param {string} type - The type of conversation, defaults to `chat`
 	 * @param {string} form - The form of conversation, defaults to `system-avatar`
+	 * @param {Bot} bot - Bot to start the conversation with (optional)
 	 * @param {string} prompt - The prompt for the conversation (optional)
-	 * @param {Object} scriptAdvisorLlmProvider - The script advisor llm provider (optional)
 	 * @param {string} mbr_id - The member id to use for conversation (optional)
-	 * @param {Boolean} useActive - Whether to use the active bot or the avatar bot, defaults to `true`
 	 * @returns {Promise<Conversation>} - The Conversation instance
 	 */
-	async conversationStart(type='chat', form='system-avatar', prompt, scriptAdvisorLlmProvider, mbr_id, useActive=true){
-		const Bot = useActive && !!this.activeBot ? this.activeBot : this.avatar
+	async conversationStart(type='chat', form='system-avatar', bot, prompt, mbr_id){
+		const Bot = bot
+			?? this.activeBot
+			?? this.avatar
 		let { llmProvider, } = Bot
 		if(type==='experience')
 			llmProvider = this.#factory.actor.llmProvider
@@ -898,12 +900,14 @@ class BotAgent {
 		}
 	}
     /**
-     * Get a static or dynamic greeting from active bot.
+     * Get a static or dynamic greeting from a bot, defaults to the active bot.
      * @param {boolean} dynamic - Whether to use LLM for greeting
+     * @param {string} greetingPrompt - The prompt for the dynamic greeting
+     * @param {Bot} Bot - The bot to greet with, defaults to the active bot
 	 * @returns {object} - The Response object { responses, routine, success, }
      */
-    async greeting(dynamic=false, greetingPrompt='Greet me with what we did last'){
-        const greeting = await this.activeBot.greeting(dynamic, greetingPrompt, this.#avatar)
+    async greeting(dynamic=false, greetingPrompt='Greet me with what we did last', Bot=this.activeBot){
+        const greeting = await Bot.greeting(dynamic, greetingPrompt, this.#avatar)
         return greeting
     }
 	/**
@@ -1110,7 +1114,7 @@ class BotAgent {
 			prompts.push(`file-name=${ fileName }`)
 		const prompt = `Summarize file document: ${ prompts.join(', ') }`
 		if(!this.#fileConversation)
-			this.#fileConversation = await this.conversationStart('file-summary', 'member-avatar', prompt, processStartTime)
+			this.#fileConversation = await this.conversationStart('file-summary', 'member-avatar', undefined, prompt)
 		this.#fileConversation.prompt = prompt
 		await mCallLLM(this.#fileConversation, false, this.#llm, this.#factory, Avatar)
 		const responses = this.#fileConversation.getMessages(true)
@@ -1443,14 +1447,14 @@ async function mBotUpdate(botData, Bot, factory, llm){
  * @returns {Promise<void>} - Alters Conversation instance by nature
  */
 async function mCallLLM(Conversation, allowSave=true, llm, factory, Avatar){
-    const { llmProvider, originalPrompt, processStartTime=Date.now(), prompt, thread_id, } = Conversation
+    const { Bot, llmProvider, originalPrompt, processStartTime=Date.now(), prompt, thread_id, } = Conversation
 	if(!llmProvider?.model?.length)
 		throw new Error('No `llmProvider` model found in Conversation for `mCallLLM`.')
     if(!thread_id?.length)
         throw new Error('No Conversation found for `mCallLLM`.')
 	if(!prompt?.length)
 		throw new Error('No `prompt` found in Conversation for `mCallLLM`.')
-    const responses = await llm.getLLMResponse(thread_id, llmProvider, prompt, factory, Avatar)
+    const responses = await llm.getLLMResponse(thread_id, llmProvider, prompt, factory, Avatar, Bot)
 	if(!responses?.length)
 		return typeof responses==='boolean'
 			? responses
