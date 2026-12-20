@@ -242,7 +242,7 @@ class Bot {
 	}
 	/**
 	 * Retrieves the Conversation instance for this bot, creating a new one if not extant.
-	 * @param {string} message - The member request (optional)
+	 * @param {Object[]} messages - Seed items for a new conversation: { type: 'message', role, content, } (optional)
 	 * @returns {Promise<Conversation>} - The Conversation instance
 	 */
 	async getConversation(messages=[]){
@@ -255,12 +255,13 @@ class Bot {
 		if(!this.#conversation){
 			const { id, llmProvider, type, } = this
 			let { thread_id, } = this
-			this.#conversation = await mConversationStart('chat', type, this, thread_id, llmProvider, this.#llm, this.#factory, message)
+			this.#conversation = await mConversationStart('chat', type, this, thread_id, llmProvider, this.#llm, this.#factory, messages)
 			if(type!=='proxy' && thread_id!==this.conversation.thread_id)
 				this.setThread(this.conversation.thread_id) // saves new id to bot file
 		}
 		return this.#conversation
-	}/**
+	}
+	/**
 	 * Grants or revokes access to a bot for this proxy Agent.
 	 * @param {Guid} botId - The Bot id
 	 * @param {boolean} grant - Whether to grant or revoke access
