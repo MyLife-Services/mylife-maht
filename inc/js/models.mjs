@@ -34,6 +34,8 @@ class Conversation extends EventEmitter {
     #mbr_id
     #messages = []
     #saved = false
+    #savedMessages = new WeakSet()
+    #saving = Promise.resolve()
     #thread
     #threads = new Set()
     #type
@@ -175,7 +177,19 @@ class Conversation extends EventEmitter {
      * @returns {void}
      */
     async save(){
-        this.#saved = await mSaveConversation(this, this.#factory)
+        // queued because callers do not await; overlapping saves would send the same messages twice
+        this.#saving = this.#saving
+            .catch(_=>{})
+            .then(async _=>{
+                const unsaved = this.messages.filter(message=>!this.#savedMessages.has(message))
+                if(this.#saved && !unsaved.length)
+                    return
+                if(await mSaveConversation(this, unsaved, this.#factory)){
+                    unsaved.forEach(message=>this.#savedMessages.add(message))
+                    this.#saved = true
+                }
+            })
+        return this.#saving
     }
     /* public getters/setters */
     get being(){
@@ -994,11 +1008,11 @@ function mPruneMessage(message, type='chat', activeBotId, activeBotType='server'
 
 /**
  * Consumes a conversation object and uses supplied factory to (create/)save it to MyLife CosmosDB. Each session conversation is saved as a separate document, and a given thread may span many conversations, so cross-checking by thread_id will be required when rounding up and consolidating summaries for older coversations.
+ * @param {Message[]} unsavedMessages - Messages not yet stored
  * @param {AgentFactory} factory - Factory instance
- * @param {Conversation} Conversation - Conversation instance
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} - `true` if the write succeeded
  */
-async function mSaveConversation(Conversation, factory){
+async function mSaveConversation(Conversation, unsavedMessages, factory){
     const {
         being,
         bot_id,
@@ -1011,7 +1025,10 @@ async function mSaveConversation(Conversation, factory){
         thread,
         type,
     } = Conversation
-    const messages = Conversation.messages.map(message=>message.messageCore)
+    const messages = unsavedMessages
+        .map(message=>message.messageCore)
+        .reverse() // held newest-first; stored oldest-first
+        .sort((a, b)=>a.created_at-b.created_at)
     if(!isSaved){
         const _newConversation = {
             being,
@@ -1032,7 +1049,7 @@ async function mSaveConversation(Conversation, factory){
         id,
         { mbr_id, messages, }
     )
-    return !!updatedConversation
+    return !!updatedConversation?.id
 }
 /**
  * Validate a guess against a Member name.
