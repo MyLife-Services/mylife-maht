@@ -2015,7 +2015,6 @@ class Avatar extends EventEmitter {
 class Q extends Avatar {
     #campaigns = new Map()
     #connectorAgent // connector agent for MyLife
-    #conversations = []
     #factory // same reference as Avatar, but privatized to system avatar
     #hostedMembers = [] // MyLife-hosted members
     #llmServices // ref _could_ differ from Avatar, but for now, same
@@ -2271,15 +2270,11 @@ class Q extends Avatar {
      * @returns {Promise<Object[]>} - The response(s) to the chat request
     */
     async chat(message, itemId, session){
-        let { Conversation, } = session
-        if(!Conversation){
-            const Bot = this.botAgent.bot(session.activeBotId ?? this.activeBotId, undefined, true) ?? undefined
-            Conversation = await this.conversationStart('chat', 'system-avatar', undefined, Bot)
-            if(!Conversation)
-                throw new Error('Unable to be create `Conversation`.')
-            this.#conversations.push(Conversation)
-            session.Conversation = Conversation
-        }
+        const botId = session.activeBotId ?? this.activeBotId // the page's bot; the default bot when none
+        const Bot = this.botAgent.bot(botId, undefined, true)
+        if(!Bot)
+            throw new Error(`Bot not found: ${ botId }`)
+        const Conversation = await this.botAgent.conversation(session._sessionId, Bot)
         Conversation.originalPrompt = message
         Conversation.processStartTime = Date.now()
         if(this.isRegistered && this.registrationId) // trigger confirmation until session (or vld) ends
@@ -2305,11 +2300,7 @@ class Q extends Avatar {
      * @returns (Guid) - The id of the deleted conversation
      */
     async deleteChat(Conversation){
-        const id = await super.deleteChat(Conversation, false)
-        const index = this.#conversations.findIndex(c=>c.id===id)
-        if(index>=0)
-            this.#conversations.splice(index, 1)
-        return id
+        return await super.deleteChat(Conversation, false) // never deletes the stored record
     }
     /** 
      * OVERLOADED: Submits and returns the journal or diary entry to MyLife via API.
@@ -2850,7 +2841,7 @@ class Q extends Avatar {
         return 'MyLife'
     }
     get conversations(){
-        return this.#conversations
+        return this.botAgent.conversations
     }
     get isRegistered(){
         return this.#factory.isRegistered

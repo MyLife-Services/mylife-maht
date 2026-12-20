@@ -52,12 +52,11 @@ async function challenge(ctx, memberId, memberPassphrase){
 	const { avatar: Avatar, } = ctx.state
 	const challengeSuccessful = await Avatar.challengeAccess(mid, passphrase)
 	if(challengeSuccessful){
-		const { Conversation, } = ctx.session
+		const { _sessionId: sessionId, } = ctx.session
 		ctx.session.locked = false
 		ctx.session.avatar = await Avatar.mylifeMember(mid)
 		ctx.state.avatar = ctx.session.avatar
-		if(Conversation)
-			await Avatar.deleteChat(Conversation)
+		await Avatar.botAgent?.endSession(sessionId)
 	}
 	ctx.body = !ctx.session.locked
 }

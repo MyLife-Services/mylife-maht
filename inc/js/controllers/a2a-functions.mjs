@@ -47,7 +47,7 @@ const mHandlers = { /* A2A handlers, represent piping between avatars and perfor
                 question += 'QUESTION: ' + params.question + '\n'
             if(!question?.length)
                 return sendError(ctx, 400, -32602, 'Invalid request: question is required', { type: 'invalid_request' })
-            const { error, responses, success, } = await Avatar.chat(question, undefined, ctx)
+            const { error, responses, success, } = await Avatar.chat(question, undefined, ctx.session)
             const parts = []
             if(success && responses?.length)
                 for(const response of responses){

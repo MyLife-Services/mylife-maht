@@ -728,6 +728,8 @@ class BotAgent {
     #factory
 	#fileConversation
 	#llm
+	#pendingConversations = new Map() // `${ sessionId }|${ botId }` -> Promise<Conversation>, while a first conversation is being created
+	#sessionConversations = new Map() // sessionId -> Map(botId -> Conversation); system avatar only, bots are shared and conversations are not
 	#teams
 	#vectorstoreId
     constructor(factory, llm){
@@ -819,6 +821,37 @@ class BotAgent {
 		return Conversation
 	}
 	/**
+	 * Gets a session's conversation with a bot, creating it on first request. For the system avatar, whose bots are shared by all visitors: this registry is the only place visitor conversations live. Simultaneous first requests share one conversation.
+	 * @async
+	 * @param {string} sessionId - The session id
+	 * @param {Bot} Bot - The bot to converse with, from `.bots`
+	 * @returns {Promise<Conversation>} - The session's Conversation with that bot
+	 */
+	async conversation(sessionId, Bot){
+		if(!sessionId?.length)
+			throw new Error('Session id required')
+		if(!Bot?.id?.length)
+			throw new Error('Bot required')
+		const { id: botId, } = Bot
+		const existing = this.#sessionConversations.get(sessionId)?.get(botId)
+		if(existing)
+			return existing
+		const key = `${ sessionId }|${ botId }`
+		let pending = this.#pendingConversations.get(key)
+		if(!pending){
+			pending = this.conversationStart('chat', 'system-avatar', Bot)
+				.then(Conversation=>{
+					if(!this.#sessionConversations.has(sessionId))
+						this.#sessionConversations.set(sessionId, new Map())
+					this.#sessionConversations.get(sessionId).set(botId, Conversation)
+					return Conversation
+				})
+				.finally(()=>this.#pendingConversations.delete(key))
+			this.#pendingConversations.set(key, pending)
+		}
+		return pending
+	}
+	/**
 	 * Initializes a conversation, currently only requested by System Avatar, but theoretically could be requested by any externally-facing Member Avatar as well. **note**: not in Q because it does not have a #botAgent yet.
 	 * @param {string} type - The type of conversation, defaults to `chat`
 	 * @param {string} form - The form of conversation, defaults to `system-avatar`
@@ -847,7 +880,33 @@ class BotAgent {
 		if(!Conversation)
 			throw new Error('Conversation instance required')
 		await mDeleteChat(Conversation, localDelete, this.#llm, this.#factory)
+		this.#forgetConversation(Conversation)
 		return Conversation
+	}
+	/**
+	 * Ends a session's conversations: deletes each from the LLM and the registry. Stored transcripts are kept. One failure does not stop the rest.
+	 * @async
+	 * @param {string} sessionId - The session id
+	 * @returns {Promise<number>} - The number of conversations ended
+	 */
+	async endSession(sessionId){
+		if(!sessionId?.length)
+			return 0
+		const prefix = `${ sessionId }|`
+		await Promise.allSettled([...this.#pendingConversations] // a conversation still being created must not outlive the session
+			.filter(([key])=>key.startsWith(prefix))
+			.map(([, pending])=>pending))
+		const conversations = this.#sessionConversations.get(sessionId)
+		this.#sessionConversations.delete(sessionId)
+		let ended = 0
+		for(const Conversation of conversations?.values() ?? [])
+			try {
+				await mDeleteChat(Conversation, false, this.#llm, this.#factory)
+				ended++
+			} catch(error){
+				console.error(`BotAgent::endSession::conversation ${ Conversation.id } not deleted from LLM:`, error.message)
+			}
+		return ended
 	}
     /**
      * Given an itemId, evaluates aspects of item summary. Evaluate content is a vanilla function for MyLife, so does not require intervening intelligence and relies on the factory's modular LLM.
@@ -1215,6 +1274,14 @@ class BotAgent {
 		return this.#bots
 	}
 	/**
+	 * Gets every registered session conversation (system avatar).
+	 * @getter
+	 * @returns {Conversation[]} - The session Conversation instances
+	 */
+	get conversations(){
+		return [...this.#sessionConversations.values()].flatMap(conversations=>[...conversations.values()])
+	}
+	/**
 	 * Returns system globals object.
 	 * @getter
 	 * @returns {Object} - System globals object
@@ -1257,6 +1324,15 @@ class BotAgent {
 	 */
 	#findBot(botId){
 		return this.#bots.find(bot=>bot.id===botId)
+	}
+	#forgetConversation(Conversation){
+		for(const [sessionId, conversations] of this.#sessionConversations){
+			for(const [botId, registered] of conversations)
+				if(registered===Conversation)
+					conversations.delete(botId)
+			if(!conversations.size)
+				this.#sessionConversations.delete(sessionId)
+		}
 	}
 }
 /**
