@@ -276,12 +276,12 @@ class BotFactory extends EventEmitter{
 	 * @public
 	 * @param {String} type - The bot type
 	 * @param {String[]} overrides - any local or data-specific tool additions (optional)
-	 * @param {Object} options - specific options related to blocking (optional)
+	 * @param {Object} options - specific options (optional): `{ allowed_domains, blocked, max_num_results, score_threshold, vectorstore_id, }`; `max_num_results` (integer 1-50) and `score_threshold` (0-1) limit `file_search` and are omitted when not set
 	 * @param {Boolean} expanded - Whether to return full tool instructions or not; defaults to `true`
 	 * @return {Object[]} - The bot tools, either as an array of tool names or an array of tool instruction objects depending on `expanded` parameter
 	 */
 	botTools(type, overrides=[], options={}, expanded=true){
-		const { allowed_domains=['humanremembranceproject.org'], blocked=[], vectorstore_id='', } = options
+		const { allowed_domains=['humanremembranceproject.org'], blocked=[], max_num_results, score_threshold, vectorstore_id='', } = options
 		const toolList = (mBotInstructions[type]?.tools ?? []) // stored in templates as name only
 			.filter(tool=>!blocked.includes(tool)) // remove blocked elements
 		for (const override of overrides)
@@ -294,10 +294,16 @@ class BotFactory extends EventEmitter{
 				switch(toolName){
 					case 'code_interpreter':
 						return // not allowed currently
-					case 'file_search':
-						return vectorstore_id?.length
-							? { type: 'file_search', vector_store_ids: [vectorstore_id], }
-							: undefined
+					case 'file_search': {
+						if(!vectorstore_id?.length)
+							return
+						const fileSearch = { type: 'file_search', vector_store_ids: [vectorstore_id], }
+						if(Number.isInteger(max_num_results) && max_num_results>=1 && max_num_results<=50)
+							fileSearch.max_num_results = max_num_results
+						if(typeof score_threshold==='number' && score_threshold>=0 && score_threshold<=1)
+							fileSearch.ranking_options = { score_threshold, }
+						return fileSearch
+					}
 					case 'web_search':
 						const tool = { type: 'web_search', }
 						if(allowed_domains?.length)
