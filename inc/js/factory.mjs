@@ -108,7 +108,7 @@ class BotFactory extends EventEmitter{
 	 * @returns {Object} - The bot data
 	 */
 	async bot(id, type=mDefaultBotType, mbr_id, proxyUrl){
-		if(id?.length && !this.globals.isValidGuid(id)){
+		if(id?.length && this.globals.isValidGuid(id)){
 			const bot = await this.dataservices.bot(id, type)
 			if(!!bot && bot?.id?.length)
 				return bot
@@ -277,13 +277,13 @@ class BotFactory extends EventEmitter{
 	 * Returns bot toolset, either as a direct array or a completed JSON version of tool specifics from JSON-SCHEMA files.
 	 * @public
 	 * @param {string} type - The bot type
-	 * @param {String[]} overrides - any local or data-specific tool additions (optional)
-	 * @param {Object} options - specific options related to blocking (optional)
+	 * @param {string[]} overrides - any local or data-specific tool additions (optional)
+	 * @param {Object} options - specific options (optional): `{ allowed_domains, blocked, max_num_results, score_threshold, vectorstore_id, }`; `max_num_results` (integer 1-50) and `score_threshold` (0-1) limit `file_search` and are omitted when not set
 	 * @param {boolean} expanded - Whether to return full tool instructions or not; defaults to `true`
 	 * @return {Object[]} - The bot tools, either as an array of tool names or an array of tool instruction objects depending on `expanded` parameter
 	 */
 	botTools(type, overrides=[], options={}, expanded=true){
-		const { allowed_domains=['humanremembranceproject.org'], blocked=[], vectorstore_id='', } = options
+		const { allowed_domains=['humanremembranceproject.org'], blocked=[], max_num_results, score_threshold, vectorstore_id='', } = options
 		const toolList = (mBotInstructions[type]?.tools ?? []) // stored in templates as name only
 			.filter(tool=>!blocked.includes(tool)) // remove blocked elements
 		for (const override of overrides)
@@ -296,10 +296,16 @@ class BotFactory extends EventEmitter{
 				switch(toolName){
 					case 'code_interpreter':
 						return // not allowed currently
-					case 'file_search':
-						return vectorstore_id?.length
-							? { type: 'file_search', vector_store_ids: [vectorstore_id], }
-							: undefined
+					case 'file_search': {
+						if(!vectorstore_id?.length)
+							return
+						const fileSearch = { type: 'file_search', vector_store_ids: [vectorstore_id], }
+						if(Number.isInteger(max_num_results) && max_num_results>=1 && max_num_results<=50)
+							fileSearch.max_num_results = max_num_results
+						if(typeof score_threshold==='number' && score_threshold>=0 && score_threshold<=1)
+							fileSearch.ranking_options = { score_threshold, }
+						return fileSearch
+					}
 					case 'web_search':
 						const tool = { type: 'web_search', }
 						if(allowed_domains?.length)
@@ -485,11 +491,13 @@ class BotFactory extends EventEmitter{
 	}
 	/**
 	 * Retrieves a collection item by Id.
-	 * @param {Guid} id - The id of the collection item to retrieve.
+	 * @param {Guid} id - The id of the collection item to retrieve
+	 * @param {string} containerId - The container id where the item is stored (optional)
+	 * @param {string} partitionId - The partition id where the item is stored (optional)
 	 * @returns {Object} - The item.
 	 */
-	async item(id){
-		return await this.dataservices.getItem(id)
+	async item(id, containerId, partitionId){
+		return await this.dataservices.getItem(id, containerId, partitionId)
 	}
 	/**
 	 * Proxy for modular mHelp() function.
@@ -1063,6 +1071,35 @@ class MyLifeFactory extends AgentFactory {
 		return Bot
 	}
 	/**
+	 * OVERLOAD: Retrieves a system-dimensioned bot by id or type
+	 * @overload
+	 * @param {Guid} id - The bot id to retrieve
+	 * @param {string} type - The bot Type
+	 * @returns {Promise<object|null>} - The bot data
+	 */
+	async bot(id, type){
+		return await mDataservices.bot(id, type, 'system')
+	}
+	/**
+	 * Retrieves a specific campaign by its advertisement id.
+	 * @param {Guid} aid - Advertisement id
+	 * @returns {Object} - The campaign document object
+	 */
+	async campaign(aid){
+		const campaign = await mDataservices.campaign(aid)
+		return campaign
+	}
+	async campaignInstanceCreate(Campaign){
+		const campaign = await mDataservices.campaignInstanceCreate(Campaign.core)
+		return campaign
+	}
+	async campaignInstanceSave(Campaign){
+		const { campaign_id, core, id, } = Campaign
+		const obj = await mExtractItemDataDiff(core, this, 'campaigns', campaign_id)
+		const campaign = await mDataservices.campaignInstanceSave(obj)
+		return id
+	}
+	/**
 	 * Compares registration email against supplied email to confirm `true`. **Note**: does not care if user enters an improper email, it will only fail the encounter, as email structure _is_ confirmed upon initial data write.
 	 * @param {string} email - The supplied email to confirm registration.
 	 * @param {Guid} registrationId - The registration id.
@@ -1158,6 +1195,9 @@ class MyLifeFactory extends AgentFactory {
 	}
 	deleteItem(){
 		throw new Error('MyLife server cannot delete items')
+	}
+	async extractItemDataDiff(obj){
+		return await mExtractItemDataDiff(obj, this)
 	}
 	/**
 	 * Returns Array of hosted members based on validation requirements.
@@ -1609,6 +1649,32 @@ inspect(_all=false){
 }
 exports.${_className} = ${_className}`
 	return classCode
+}
+/**
+ * Creates item data diff object for updateItem calls, comparing current item data with saved item data and returning only the fields that have changed.
+ * @param {Object} item - Item data already extracted from class
+ * @param {Factory} factory - The factory instance, used to retrieve saved item data for comparison
+ * @returns {Object} - The updated item data containing only the fields that have changed
+ */
+async function mExtractItemDataDiff(item, factory, containerId, partitionId){
+    const updatedItem = {
+        id: item.id,
+    }
+	if(partitionId?.length && containerId?.length){ // update `item` with appropriate system keys
+		const partitionKeys = await factory.dataservices.partitionKeys(containerId)
+		for(const partitionKey of partitionKeys)
+			if(partitionKey!=='mbr_id' && partitionKey!=='id')
+				updatedItem[partitionKey] = item?.[partitionKey] ?? partitionId
+	}
+    const savedItem = await factory.item(updatedItem.id, containerId, partitionId)
+     for(const key of Object.keys(item)){
+        const newValue = item[key]
+        if(key==='id' || (savedItem?.[key] && newValue===savedItem[key]))
+            continue
+        updatedItem[key] = newValue
+    }
+    updatedItem._etag = savedItem?._etag
+    return updatedItem
 }
 function mGenerateClassFromSchema(_schema) {
 	const { name, properties } = _schema
