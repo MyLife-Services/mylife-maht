@@ -24,7 +24,7 @@ async function deleteShare(ctx){
 /**
  * Gets an owned share from MyLife `shares` container.
  * @param {Koa} ctx - Koa context object
- * @returns {Promise<object>} - The MemberShare document
+ * @returns {Promise<Object>} - The MemberShare document
  */
 async function getShare(ctx){
 	const { sid, } = ctx.params
@@ -45,7 +45,7 @@ async function getShares(ctx){
 /**
  * Ends a memory session.
  * @param {Koa} ctx - Koa context object
- * @returns {Promise<object>} - The result of ending the memory session
+ * @returns {Promise<Object>} - The result of ending the memory session
  */
 async function endMemory(ctx){
 	const { iid, } = ctx.params
@@ -58,7 +58,7 @@ async function endMemory(ctx){
 /**
  * Reliving a memory is a unique MyLife `experience` that allows a user to relive a memory from any vantage they choose. The bot by default will:
  * @param {Koa} ctx - Koa context object
- * @returns {Promise<object>} - livingMemory engagement object (i.e., includes frontend parameters for engagement as per instructions for included `portrayMemory` function in LLM-speak)
+ * @returns {Promise<Object>} - livingMemory engagement object (i.e., includes frontend parameters for engagement as per instructions for included `portrayMemory` function in LLM-speak)
  */
 async function reliveMemory(ctx){
 	const { iid } = ctx.params
@@ -89,7 +89,7 @@ async function shareDelete(ctx){
 /**
  * Share a memory `Header` with frontend to determine warnings or restrictions.
  * @param {Koa} ctx - Koa context object
- * @returns {Promise<object>} - shareHeader object
+ * @returns {Promise<Object>} - shareHeader object
  */
 async function shareHeader(ctx){
 	const { sid, } = ctx.params
@@ -101,7 +101,7 @@ async function shareHeader(ctx){
 /**
  * Submit memory `Feedback`.
  * @param {Koa} ctx - Koa context object
- * @returns {Promise<object>} - shareFeedback object
+ * @returns {Promise<Object>} - shareFeedback object
  */
 async function shareFeedback(ctx){
 	const { sid, } = ctx.params
@@ -111,7 +111,7 @@ async function shareFeedback(ctx){
 /**
  * Execute a memory `Share`; currently only shared publicly with non-MyLife members.
  * @param {Koa} ctx - Koa context object
- * @returns {Promise<object>} - shareMemory object
+ * @returns {Promise<Object>} - shareMemory object
  */
 async function shareMemory(ctx){
 	const { sid, } = ctx.params
@@ -128,7 +128,7 @@ async function shareMemory(ctx){
 /**
  * Stop sharing a memory.
  * @param {Koa} ctx - Koa context object
- * @returns {Promise<object>} - shareStop object
+ * @returns {Promise<Object>} - shareStop object
  */
 async function shareStop(ctx){
 	const { sid, } = ctx.params

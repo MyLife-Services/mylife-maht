@@ -168,7 +168,10 @@ app.use(async (ctx, next) => {
 			?? false
 		ctx.session.avatar = ctx.session.avatar
 			?? ctx.SystemAvatar
+		ctx.session._lastAccess = Date.now() // read by stale-session cleanup
+		ctx.session._sessionId ??= ctx.SystemAvatar.newGuid // stable per-browser token; survives login/logout
 		ctx.state.avatar = ctx.session.avatar
+		ctx.state.avatar.sessionId = ctx.session._sessionId // **note**: shared on Q; only `campaignCreate` reads it
 		ctx.state.locked = ctx.session.locked
 		ctx.state.menu = ctx.SystemAvatar.menu
 		ctx.state.subdomain = ctx.hostname?.split('.')?.[0]
@@ -188,17 +191,40 @@ app.listen(port, () => {	//	start the server
 	console.log(chalk.greenBright('server available'))
 	console.log(chalk.yellow(`listening on port ${port}`))
 })
-/** MCP session meta erasure **/
-const sessionCheckInterval = 10 * 60 * 1000 // every 10 minutes
+/** server routines: 10-minute interval **/
+const sessionCheckInterval = 10 * 60 * 1000, // every 10 minutes
+	sessionTimeout = parseInt(process.env.MYLIFE_SESSION_TIMEOUT_MS) || 900000
 setInterval(async _=>{
-    for(const [sessionId, sessionMeta] of app.context.mcpSessionMeta){
+	const now = Date.now(),
+		sessions = Object.entries(MemoryStore.sessions) // koa-generic-session MemoryStore never expires entries on its own
+	let mcpTracking = 0,
+		sessionTracking = 0
+	/* stale session cleanup */
+	for(const [sid, session] of sessions){
+		const { avatar, _lastAccess, _sessionId, } = session ?? {}
+		if(now - (_lastAccess ?? 0) <= sessionTimeout)
+			continue
+		try {
+			if(typeof avatar?.campaignServerClose==='function') // Q only; member avatars have no campaigns
+				await avatar.campaignServerClose(session)
+			await _Maht.botAgent?.endSession(_sessionId) // visitor conversations live in the shared system avatar; stored transcripts stay
+		} catch(error) {
+			console.error(`⏱️ Session ${ sid } cleanup error:`, error.message)
+		}
+		MemoryStore.destroy(sid)
+		sessionTracking++
+	}
+	/* MCP session meta erasure */
+	for(const [sessionId, sessionMeta] of app.context.mcpSessionMeta){
 		const { sessionIdKoa, } = sessionMeta
-      const koaSess = await app.context.MemoryStore.get(`koa:sess:${ sessionIdKoa }`)
-      if(!koaSess){
-        app.context.mcpSessionMeta.delete(sessionId)
-        console.log(`⏱️ Removed meta session for ${ sessionId }`, sessionIdKoa)
-      }
-    }
+		const koaSess = await MemoryStore.get(`koa:sess:${ sessionIdKoa }`)
+		if(!koaSess){
+			app.context.mcpSessionMeta.delete(sessionId)
+			mcpTracking++
+		}
+	}
+	if(sessionTracking || mcpTracking)
+		console.log(chalk.greenBright(`⏱️ server check: ${ sessionTracking } stale sessions, ${ mcpTracking } MCP metas removed; ${ sessions.length - sessionTracking } active`))
 }, sessionCheckInterval)
 /** server functions **/
 function checkForLiveAlerts(){

@@ -279,7 +279,7 @@ class MyLife extends Organization {	// form=server
 	/**
 	 * Returns the datacore object for the specified member id.
 	 * @param {string} mbr_id - The Member id to access datacore
-	 * @returns {Promise<object>} - Datacore object for member id
+	 * @returns {Promise<Object>} - Datacore object for member id
 	 */
 	async datacore(mbr_id){
 		if(!mbr_id || mbr_id===this.mbr_id)

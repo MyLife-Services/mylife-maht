@@ -181,7 +181,7 @@ class Datamanager {
 	 * Pushes an item into a container.
 	 * @param {Object} item - The item to push into the container.
 	 * @param {string} containerId - The container to push the item into, defaults to `this.containerDefault`.
-	 * @returns {Promise<object>} - The document JSON item pushed.
+	 * @returns {Promise<Object>} - The document JSON item pushed.
 	 */
 	async pushItem(item, containerId=this.containerDefault){
 		/* validate item */

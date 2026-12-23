@@ -390,7 +390,7 @@ class Datamanager {
     /**
      * Fetches the greetings from the server.
      * @param {boolean} dynamic - Whether or not to use dynamic greetings
-     * @returns {Promise<object>} - The server response object
+     * @returns {Promise<Object>} - The server response object
      * @property {Array} response - Array of greeting message objects { agent, message, response_time, type, }
      * @property {boolean} success - Whether or not the request was successful
      */
@@ -560,7 +560,7 @@ class Datamanager {
      * Conducts a share of a memory with recipient visitor.
      * @param {Guid} shareId - The share ID
      * @param {string} input - Whether or not to use dynamic greetings
-     * @returns {Promise<object>} - The server response object
+     * @returns {Promise<Object>} - The server response object
      * @property {Array} response - Array of greeting message objects { agent, message, response_time, type, }
      * @property {boolean} success - Whether or not the request was successful
      */
@@ -696,7 +696,7 @@ class Datamanager {
      * @public
      * @param {string} fileId - The file ID
      * @param {string} fileName - The file name
-     * @returns {Promise<object>} - The Summary response
+     * @returns {Promise<Object>} - The Summary response
      */
     async summary(fileId, fileName){
         const url = `/members/summarize`

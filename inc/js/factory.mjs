@@ -455,7 +455,7 @@ class BotFactory extends EventEmitter{
 	 * Gets a specified `experience` from database.
 	 * @public
 	 * @param {guid} xid - The experience id in Cosmos
-	 * @returns {Promise<object>} - The experience data object
+	 * @returns {Promise<Object>} - The experience data object
 	 */
 	async getExperience(xid){
 		if(!xid) 
@@ -576,7 +576,7 @@ class BotFactory extends EventEmitter{
 	/**
 	 * Updates bot data in the database.
 	 * @param {Object} botData - The bot data to update
-	 * @returns {Promise<object>} - the bot document from the database
+	 * @returns {Promise<Object>} - the bot document from the database
 	 */
 	async updateBot(botData){
 		const bot = await this.#dataservices.updateBot(botData)
@@ -747,7 +747,7 @@ class AgentFactory extends BotFactory {
 	/**
 	 * Creates a new `Share` in the `share` container.
 	 * @param {Object} shareData - The share object data
-	 * @returns {Promise<object>} - The created share object
+	 * @returns {Promise<Object>} - The created share object
 	 */
 	async createShare(shareData){
 		const {
@@ -876,7 +876,7 @@ class AgentFactory extends BotFactory {
 	/**
 	 * Retrieves a mission by id. If not found, it will create a new mission from the template.
 	 * @param {Guid} missionId - The mission id
-	 * @returns {Promise<object>} - The mission object
+	 * @returns {Promise<Object>} - The mission object
 	 */
 	async mission(missionId){
 		let mission = await this.dataservices.getItem(missionId)
@@ -949,7 +949,7 @@ class AgentFactory extends BotFactory {
 	 * Note: All `value` typeof Array will by default completely overwrite underlying array; only specified properties (like `feedback`) add/remove.
 	 * @todo - run through consent engine
 	 * @param {Array|Object} values - The values to set in the core, either as an array of { key, value } objects or as a single object with key-value pairs.
-	 * @returns {Promise<object>} - The updated values in `core`
+	 * @returns {Promise<Object>} - The updated values in `core`
 	 */
 	async setCoreValues(values){
 		if(Array.isArray(values))
@@ -978,7 +978,7 @@ class AgentFactory extends BotFactory {
 	/**
 	 * Updates a collection item.
 	 * @param {Object} item - The item to update
-	 * @returns {Promise<object>} - The updated item
+	 * @returns {Promise<Object>} - The updated item
 	 */
 	async updateItem(item){
 		if(!this.globals.isValidGuid(item?.id))
@@ -989,7 +989,7 @@ class AgentFactory extends BotFactory {
 	/**
 	 * Updates a share in the `shares` container
 	 * @param {Object} shareData - The share data to update
-	 * @returns {Promise<object>} - The updated share object
+	 * @returns {Promise<Object>} - The updated share object
 	 */
 	async updateShare(shareData){
 		const { anonymous, conclusion, guessable, id, pov, restrictions, scope, title, voice, } = shareData
@@ -1323,7 +1323,7 @@ class MyLifeFactory extends AgentFactory {
     /**
      * Validate registration id.
      * @param {Guid} registrationId - The registration id
-     * @returns {Promise<object>} - Registration data from system datacore
+     * @returns {Promise<Object>} - Registration data from system datacore
      */
 	async validateRegistration(registrationId){
 		if(!registrationId?.length)
@@ -1712,7 +1712,7 @@ function mIsMyLife(_mbr_id){
 }
 /**
  * Builds the schemas object by loading raw JSON from globals and processing each through the sanitize/generate pipeline.
- * @returns {Promise<object>} - Object keyed by class name, value is the generated class
+ * @returns {Promise<Object>} - Object keyed by class name, value is the generated class
  */
 async function mBuildSchemas(){
 	const rawSchemas = await mGlobals.schemas

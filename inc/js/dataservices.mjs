@@ -544,7 +544,7 @@ class Dataservices {
 	 * @param {string} value - Value to match.
 	 * @param {string} container_id - The container name to use, overriding default.
 	 * @param {string} _mbr_id - The member id to use, overriding default.
-	 * @returns {Promise<object>} An object (initial of arrau) matching the query parameters.
+	 * @returns {Promise<Object>} An object (initial of arrau) matching the query parameters.
 	 */
 	async getItemByField(being, field, value, container_id, _mbr_id=this.mbr_id){
 		const _item =  await this.getItemByFields(
@@ -563,7 +563,7 @@ class Dataservices {
 	 * @param {array} fields - Array of name/value pairs to select, format: [{name: `@${field}`, value: value}],
 	 * @param {string} container_id - The container name to use, overriding default.
 	 * @param {string} _mbr_id - The member id to use, overriding default.
-	 * @returns {Promise<object>} An object (initial of arrau) matching the query parameters.
+	 * @returns {Promise<Object>} An object (initial of arrau) matching the query parameters.
 	 */
 	async getItemByFields(being, fields, container_id, _mbr_id=this.mbr_id){
 		const _items =  await this.getItemsByFields(

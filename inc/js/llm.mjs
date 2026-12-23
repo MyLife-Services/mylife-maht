@@ -301,7 +301,7 @@ class LLMServices {
      * Returns a specific message associated with a conversation.
      * @param {string} conversation_id - Conversation id
      * @param {string} msg_id - Message id
-     * @returns {Promise<object>} - openai `message` object
+     * @returns {Promise<Object>} - openai `message` object
      */
     async message(conversation_id, msg_id){
         return await mMessages(this.openai, conversation_id, msg_id)
@@ -320,7 +320,7 @@ class LLMServices {
      * @documentation [file_search Quickstart](https://platform.openai.com/docs/assistants/tools/file-search/quickstart)
      * @param {string} vectorstoreId - Vector store ID from OpenAI
      * @param {Object} files - as seems to be requested by api: { files, fileIds, }
-     * @returns {Promise<object>} - The outcome of the upload { vectorstoreId, response, success, }
+     * @returns {Promise<Object>} - The outcome of the upload { vectorstoreId, response, success, }
      */
     async upload(vectorstoreId, files){
         if(!files?.length)
@@ -485,7 +485,7 @@ async function mConversationCompaction(Bot, messages, options){
  * Deletes an OpenAI conversation.
  * @param {OpenAI} openai - OpenAI object
  * @param {string} conversation_id - Conversation id
- * @returns {Promise<object>} - Deleted conversation object: { deleted: true, id: conversation_id, object: 'conversation.deleted', }
+ * @returns {Promise<Object>} - Deleted conversation object: { deleted: true, id: conversation_id, object: 'conversation.deleted', }
  */
 async function mConversationDelete(openai, conversation_id){
     let deletedConversation
@@ -581,7 +581,7 @@ function mConversationInputItem(item){
  * @param {string} conversation_id - conversation id
  * @param {Bot} Bot - Required for Conversation creation
  * @param {Object} options - modernization options (optional) { compactionThreshold: integer, deleteSource: boolean, exchangeFidelty: integer, forceNew: boolean, metadata: object, }
- * @returns {Promise<object>} - openai `conversation` object
+ * @returns {Promise<Object>} - openai `conversation` object
  */
 async function mConversationModernize(openai, conversation_id, Bot, options={}){
     const items = []

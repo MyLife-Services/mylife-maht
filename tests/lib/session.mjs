@@ -19,7 +19,7 @@ let cookie = ''
  * Credentials (passphrase) are redacted in the log.
  * @param {string} path - Path relative to BASE_URL
  * @param {Object} options - fetch options
- * @returns {Promise<object>} - Parsed JSON response body
+ * @returns {Promise<Object>} - Parsed JSON response body
  */
 export async function request(path, options={}){
     const url = `${ BASE_URL }${ path }`

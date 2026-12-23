@@ -248,7 +248,7 @@ async function mLoadSchemas(){
 /**
  * Reads all JSON files from a specified json-schemas subdirectory and returns them as an object with file names as keys and parsed objects as values.
  * @param {string} route - the subdirectory of json-schemas to read from, defaults to '/functions'
- * @returns {Promise<object>} - Object with file names (without extension) as keys and parsed JSON objects as values
+ * @returns {Promise<Object>} - Object with file names (without extension) as keys and parsed JSON objects as values
  */
 async function mParseFunctions(route='/functions'){
 	const __filename = fileURLToPath(import.meta.url)

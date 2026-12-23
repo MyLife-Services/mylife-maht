@@ -21,7 +21,7 @@ async function runFunctionCall(functionName, toolArguments, Factory, Avatar, llm
  * @param {object} toolArguments - The required arguments for the function call
  * @param {Factory} Factory - The factory instance
  * @param {Avatar} Avatar - The avatar instance (`this`)
- * @returns {Promise<object>} - The MyLife Tool Call response object
+ * @returns {Promise<Object>} - The MyLife Tool Call response object
  */
 async function mFunctionCall(functionName, toolArguments, Factory, Avatar, llmServices){
     const itemId = toolArguments?.itemId,
@@ -506,7 +506,7 @@ async function mFunction_updateSummary(response, toolArguments, Avatar){
  * Note: All `value` typeof Array will by default completely overwrite underlying array; only specified properties (like `feedback`) add/remove.
  * @todo - run through consent engine
  * @param {Array|Object} values - The values to set in the core, either as an array of { key, value } objects or as a single object with key-value pairs.
- * @returns {Promise<object>} - The updated values in `core` (in case something didn't match, can be reviewed and verified)
+ * @returns {Promise<Object>} - The updated values in `core` (in case something didn't match, can be reviewed and verified)
  */
 async function mSetCoreValues(coreValues, Factory){
     const response = { input: coreValues, success: false, }
@@ -533,7 +533,7 @@ async function mSetCoreValues(coreValues, Factory){
  * @param {Array|object} coreValues - The core values to set, either as an array of { key, value } objects or as a single object with key-value pairs.
  * @param {string} label - Context for the type of core values being set
  * @param {AgentFactory} Factory - The AgentFactory instance to use for setting core values
- * @return {Promise<object>} - The response from setting core values, including success status and any messages for the user
+ * @return {Promise<Object>} - The response from setting core values, including success status and any messages for the user
  */
 async function mSetCoreValuesResponse(coreValues, label, Factory){
     const response = await mSetCoreValues(coreValues, Factory)

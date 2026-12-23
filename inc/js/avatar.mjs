@@ -693,7 +693,7 @@ class Avatar extends EventEmitter {
     /**
      * Returns a specific alert.
      * @param {Guid} aid - The alert id
-     * @returns {Promise<object>} - The alert object
+     * @returns {Promise<Object>} - The alert object
      */
 	async alert(aid){
 		return this.#factory.getAlert(aid)
@@ -784,7 +784,7 @@ class Avatar extends EventEmitter {
     /**
      * Creates a proxy bot for external A2A agent interaction. Currently for NANDA test.
      * @param {Object} botData - The bot data object
-     * @returns {Promise<object>} - The response object
+     * @returns {Promise<Object>} - The response object
      */
     async botProxyCreate(botData){
         const { id: teamId, ...data } = botData
@@ -799,7 +799,7 @@ class Avatar extends EventEmitter {
     /**
      * Refreshes the endpoint of a proxy bot by calling the connector agent's refresh function, which pings the external A2A agent for an updated endpoint and updates the proxy bot in place with the new endpoint. Currently for NANDA test.
      * @param {Guid} proxyId - The proxy Agent id
-     * @returns {Promise<object>} - The response object with updated bot instance
+     * @returns {Promise<Object>} - The response object with updated bot instance
      */
     async botProxyRefresh(proxyId){
         const Proxy = this.#botAgent.bot(proxyId)
@@ -882,7 +882,7 @@ class Avatar extends EventEmitter {
      *   - mid: Member id (optional)
      *   - vld: Validation id (optional)
      *   - type: Type of configuration (optional)
-     * @returns {Promise<object>} - The response object containing the configuration details.
+     * @returns {Promise<Object>} - The response object containing the configuration details.
      */
     async configure(params={}, session={}){
         const { adaid, aid, bid, mbr, mid, vld, type, ...rest } = params
@@ -908,7 +908,7 @@ class Avatar extends EventEmitter {
         const activeBotResponse = {
             activeItemId: activeBot.activeItemId ?? null,
             instructions: [],
-            version: activeBot.version,
+            version: activeBot.botVersion,
         }
         activeBot.promptVariables = rest // cascade-01: raw URL params, lowest priority
         response.success = true
@@ -954,7 +954,7 @@ class Avatar extends EventEmitter {
      * @returns {Promise<Conversation>} - The Conversation instance
      */
 	async conversationStart(type='chat', form='member-avatar', mbr_id, Bot){
-        const Conversation = await this.#botAgent.conversationStart(type, form, Bot, undefined, mbr_id, true)
+        const Conversation = await this.#botAgent.conversationStart(type, form, Bot, undefined, mbr_id)
         return Conversation
     }
     /**
@@ -1069,7 +1069,7 @@ class Avatar extends EventEmitter {
     /**
      * Returns a generic bot of the specified type, which can be used for various purposes such as help or other non-avatar specific interactions.
      * @param {string} botType - The type of bot to retrieve, defaults to 'avatar'
-     * @returns {Promise<object>} - The bot instance
+     * @returns {Promise<Object>} - The bot instance
      */
     async genericBot(botType='avatar'){
         const bot = await this.#botAgent.genericBot(botType)
@@ -1120,7 +1120,7 @@ class Avatar extends EventEmitter {
     /**
      * Get a share data by id.
      * @param {Guid} sid - The share id
-     * @returns {Promise<object>} - The MemberShare document
+     * @returns {Promise<Object>} - The MemberShare document
      */
     async getShare(sid){
         return await this.#ShareAgent.getShare(sid)
@@ -1189,7 +1189,7 @@ class Avatar extends EventEmitter {
     /**
      * Proxy to create an item via factory in the database.
      * @param {Object} item - Item data
-     * @returns {Promise<object>} - The created item object
+     * @returns {Promise<Object>} - The created item object
      */
     async itemCreate(item){
         return await this.#factory.createItem(item)
@@ -1197,7 +1197,7 @@ class Avatar extends EventEmitter {
     /**
      * Proxy to save an item to the database.
      * @param {Object} item - The item data object
-     * @returns {Promise<object>} - The saved item object
+     * @returns {Promise<Object>} - The saved item object
      */
     async itemUpdate(item){
         let _item
@@ -1240,7 +1240,7 @@ class Avatar extends EventEmitter {
      * @param {Object} contextArguments - The `context.arguments` object for the MCP completion { ...each node is key/value pair for context history }
      * @param {Object} sessionMeta - The session metadata for the MCP completion
      * @param {Koa} ctx - The Koa context object
-     * @returns {Promise<object>} - The result of the MCP completion: { error, result, }
+     * @returns {Promise<Object>} - The result of the MCP completion: { error, result, }
      */
     async mcpCompletionRequest(type, reference, argument, contextArguments, sessionMeta, ctx){
         return await mMcpCompletionRequest(type, reference, argument, contextArguments, sessionMeta, ctx, this.#factory, this)
@@ -1251,7 +1251,7 @@ class Avatar extends EventEmitter {
      * @param {Object} mcpData - The data to pass to the MCP function
      * @param {Object} sessionMeta - The session metadata (optional)
      * @param {Koa} ctx - The Koa context object (optional)
-     * @returns {Promise<object>} - The result of the MCP function call
+     * @returns {Promise<Object>} - The result of the MCP function call
      */
     async mcpFunction(functionName, mcpData, sessionMeta, ctx){
         return await mMcpFunction(functionName, mcpData, sessionMeta, ctx, this.#factory, this)
@@ -1289,7 +1289,7 @@ class Avatar extends EventEmitter {
      * @param {Object} args - The arguments for the MCP prompt
      * @param {Object} sessionMeta - The session metadata for the MCP prompt
      * @param {Koa} ctx - The Koa context object
-     * @returns {Promise<object>} - The result of the MCP prompt request: { error, result, }
+     * @returns {Promise<Object>} - The result of the MCP prompt request: { error, result, }
      */
     async mcpPromptRequest(id, name, args, sessionMeta, ctx){
         return await mMcpPromptRequest(id, name, args, sessionMeta, ctx, this.#factory, this)
@@ -1299,7 +1299,7 @@ class Avatar extends EventEmitter {
      * @param {string} uri - The URI of the MCP resource to request
      * @param {Object} sessionMeta - The session metadata for the MCP resource request
      * @param {Koa} ctx - The Koa context object
-     * @returns {Promise<object>} - The result of the MCP resource request: { error, result, }
+     * @returns {Promise<Object>} - The result of the MCP resource request: { error, result, }
      */
     async mcpResourceRequest(uri, sessionMeta, ctx){
         return await mMcpResourceRequest(uri, sessionMeta, ctx, this.#factory, this)
@@ -1332,7 +1332,7 @@ class Avatar extends EventEmitter {
     /**
      * Gets the Mission object from AlphaDog.
      * @param {Guid} mid - The Mission id
-     * @returns {Promise<object>} - The Mission object with current step and status
+     * @returns {Promise<Object>} - The Mission object with current step and status
      */
     async mission(mid){
         await this.alphaDogAlert()
@@ -1548,7 +1548,7 @@ class Avatar extends EventEmitter {
     /**
      * Share a memory `Header` with frontend to determine warnings or restrictions.
 	 * @param {Guid} sid - Share id
-     * @returns {Promise<object>} - shareHeader object
+     * @returns {Promise<Object>} - shareHeader object
      */
     async shareHeader(sid){
         const header = await this.#ShareAgent.header(sid, this)
@@ -1576,7 +1576,7 @@ class Avatar extends EventEmitter {
     /**
      * Create or Update a share with new data.
      * @param {Object} shareData - The share data object
-     * @returns {Promise<object>} - The updated Share object
+     * @returns {Promise<Object>} - The updated Share object
      */
     async shareUpdate(shareData){
         return await this.#ShareAgent.update(shareData)
@@ -3039,7 +3039,7 @@ async function mInit(factory, llmServices, Avatar, botAgent, assetAgent){
  * @param {Object} contextArguments - The `context.arguments` object for the MCP completion { ...each node is key/value pair for context history }
  * @param {Object} sessionMeta - The session metadata for the MCP completion
  * @param {Koa} ctx - The Koa context object
- * @returns {Promise<object>} - The result of the MCP completion: { error, result, }
+ * @returns {Promise<Object>} - The result of the MCP completion: { error, result, }
  */
 async function mMcpCompletionRequest(type, reference, argument, contextArguments, sessionMeta, ctx, factory, avatar){
     const completeLimit=100,
@@ -3196,7 +3196,7 @@ async function mMcpPromptCompletion(promptName, promptArgumentName, completionVa
  * @param {Koa} ctx - The Koa context object
  * @param {AgentFactory|MyLifeFactory} factory - The factory object to use for the MCP prompt request
  * @param {Avatar} avatar - The avatar object to use for the MCP prompt request
- * @returns {Promise<object>} - The result of the MCP prompt request: { description, messages, }
+ * @returns {Promise<Object>} - The result of the MCP prompt request: { description, messages, }
  */
 async function mMcpPromptRequest(id, name, args, sessionMeta, ctx, factory, avatar){
     let error,
@@ -3421,7 +3421,7 @@ async function mMcpFunction(functionName, mcpData, sessionMeta, ctx, factory, av
  * @param {Koa} ctx - The context object
  * @param {AgentFactory|MyLifeFactory} factory - The factory object
  * @param {Avatar|Q} avatar - The avatar instance
- * @return {Promise<object>} - The result of the MCP resource request { error, resourceListChanged, result, }
+ * @return {Promise<Object>} - The result of the MCP resource request { error, resourceListChanged, result, }
  */
 async function mMcpResourceRequest(uri, sessionMeta, ctx, factory, avatar){
     if(sessionMeta.resources.has(uri))
@@ -3543,7 +3543,7 @@ async function mcp_get_summary(mcpdata, sessionMeta, ctx, factory){
  * @param {Object} mcpdata - The MCP data object containing `itemId` and optional `obscuredSummary`
  * @param {Object} sessionMeta - The session metadata
  * @param {Koa} ctx - The context object
- * @returns {Promise<object>} - The result of the obscuration process
+ * @returns {Promise<Object>} - The result of the obscuration process
  */
 async function mcp_obscure(mcpdata, sessionMeta, ctx, factory, avatar){
     const { forceServer=false, itemId, obscuredSummary, } = mcpdata
@@ -3785,7 +3785,7 @@ function mPruneExperience(Experience){
  * @param {string} memberInput - The member input (or simply: NEXT, SKIP, etc.)
  * @param {BotAgent} BotAgent - The Bot Agent instance
  * @param {Avatar} Avatar - Member Avatar instance
- * @returns {Promise<object>} - The reliving memory object for frontend to execute: 
+ * @returns {Promise<Object>} - The reliving memory object for frontend to execute: 
  */
 async function mReliveMemoryNarration(item, memberInput, BotAgent, Avatar){
     console.log('Avatar::mReliveMemoryNarration()::memberInput', memberInput)
