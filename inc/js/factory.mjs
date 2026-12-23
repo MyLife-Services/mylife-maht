@@ -815,6 +815,14 @@ class AgentFactory extends BotFactory {
 		mDataservices.deleteItem(shareId, 'shares', 'memory') // delete share in `shares`; no await
 		return true
 	}
+	/**
+	 * Extracts the differences between an item and its previous version, returning a structured object that highlights the changes. This is useful for tracking updates and modifications to items over time.
+	 * @param {Object} obj - The object containing the item data to compare against its previous version
+	 * @returns {Object} - The structured object highlighting the changes
+	 */
+	async extractItemDataDiff(obj){
+		return await mExtractItemDataDiff(obj, this)
+	}
 	async getAlert(_alert_id){
 		const _alert = mAlerts.system.find(alert => alert.id === _alert_id)
 		return _alert ? _alert : await mDataservices.getAlert(_alert_id)
@@ -1071,16 +1079,6 @@ class MyLifeFactory extends AgentFactory {
 		return Bot
 	}
 	/**
-	 * OVERLOAD: Retrieves a system-dimensioned bot by id or type
-	 * @overload
-	 * @param {Guid} id - The bot id to retrieve
-	 * @param {string} type - The bot Type
-	 * @returns {Promise<object|null>} - The bot data
-	 */
-	async bot(id, type){
-		return await mDataservices.bot(id, type, 'system')
-	}
-	/**
 	 * Retrieves a specific campaign by its advertisement id.
 	 * @param {Guid} aid - Advertisement id
 	 * @returns {Object} - The campaign document object
@@ -1195,9 +1193,6 @@ class MyLifeFactory extends AgentFactory {
 	}
 	deleteItem(){
 		throw new Error('MyLife server cannot delete items')
-	}
-	async extractItemDataDiff(obj){
-		return await mExtractItemDataDiff(obj, this)
 	}
 	/**
 	 * Returns Array of hosted members based on validation requirements.

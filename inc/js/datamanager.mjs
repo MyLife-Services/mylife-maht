@@ -141,10 +141,10 @@ class Datamanager {
 	/**
 	 * Retrieves partition key paths for a given container.
 	 * @param {string} containerId - The name of the container
-	 * @returns {Array<string>} An array of partition key paths for the specified container
+	 * @returns {string[]} An array of partition key paths for the specified container
 	 */
 	partitionKeys(containerId){
-		return this.#containers[containerId]._pkPaths
+		return this.#containers[containerId]?._pkPaths ?? []
 	}
 	/**
 	 * Patches an item with the given data. The path for each patch operation is embedded in the data.

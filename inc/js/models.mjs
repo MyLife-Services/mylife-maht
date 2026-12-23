@@ -1048,6 +1048,65 @@ class Share extends EventEmitter {
             return this.#acceptWarnings
     }
 }
+/* export functions */
+/**
+ * Instantiates a new item and returns the item object.
+ * @param {object} item - The item data
+ * @param {Avatar} Avatar - The Avatar instance
+ * @returns {Item} - The item object (or any extender class: Action, Entry, Issue, Memory, Stance, Value)
+ */
+function createItem(item, Avatar){
+    let Item
+    const {
+        assistantType,
+        content,
+        form,
+        id=Avatar.newGuid,
+        summary=content,
+        title='New Item',
+        type='memory',
+    } = item
+    item = {
+        ...item,
+        ...{ // validated fields
+            assistantType,
+            summary,
+            title,
+            type,
+        },
+        ...{ // forced fields
+            id,
+            mbr_id: Avatar.mbr_id,
+            name: `${ type }_${ form }_${ title.substring(0,64) }_${ Avatar.mbr_id }`,
+        }
+    }
+    try {
+        switch(type.toLowerCase()){
+            case 'action':
+                Item = new Action(item, Avatar)
+                break
+            case 'entry':
+                Item = new Entry(item, Avatar)
+                break
+            case 'issue':
+                Item = new Issue(item, Avatar)
+                break
+            case 'stance':
+                Item = new Stance(item, Avatar)
+                break
+            case 'value':
+                Item = new Value(item, Avatar)
+                break
+            case 'memory':
+            default:
+                Item = new Memory(item, Avatar)
+                break
+        }
+    } catch(error){
+        console.log('createItem()::error', error)
+    }
+    return Item
+}
 /* module functions */
 /**
  * Assigns content (from _message.message) to message object.
@@ -1199,6 +1258,7 @@ function mValidateGuess(memberName, input){
 }
 /* exports */
 export {
+    createItem,
     Action,
     Campaign,
     Conversation,

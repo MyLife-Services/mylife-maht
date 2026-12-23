@@ -656,7 +656,7 @@ class Dataservices {
 	 * @returns {string[]} An array of partition key paths for the specified container
 	 */
 	partitionKeys(containerId){
-		return this.datamanager.partitionKeys(containerId)
+		return this.#Datamanager.partitionKeys(containerId)
 	}
 	/**
 	 * Patches an item by its ID with the provided data.
@@ -696,9 +696,13 @@ class Dataservices {
 		while(patchOperations.length){
 			patchBatches.push(patchOperations.splice(0, 10))
 		}
-		let endResult
+		let endResult,
+			currentEtag = etag
 		for(const batch of patchBatches){ // Perform the patch operation(s) for each batch
-			endResult = await this.patchItem(id, batch, containerId, partitionId ?? data?.mbr_id, etag)
+			endResult = await this.patchItem(id, batch, containerId, partitionId ?? data?.mbr_id, currentEtag)
+			if(!endResult?.id) // failed patch returns `{}`; stop so later batches don't apply on a stale state
+				break
+			currentEtag = endResult._etag // each successful patch issues a new etag
 		}
 		return endResult
 	}
