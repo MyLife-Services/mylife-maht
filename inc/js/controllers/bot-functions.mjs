@@ -10,7 +10,12 @@ async function activateBot(ctx){
 	if(!ctx.Globals.isValidGuid(bid))
 		return ctx.status = 204
 	const { avatar: Avatar, } = ctx.state
-	ctx.body =await Avatar.setActiveBot(bid)
+	try{
+		ctx.body = await Avatar.setActiveBot(bid)
+	} catch(err) {
+		console.log(`activateBot()::error activating bot:`, err.message, bid)
+		return ctx.status = 204
+	}
 }
 /**
  * Persists the last active item id for the member session. Called fire-and-forget from frontend.
