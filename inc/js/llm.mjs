@@ -136,26 +136,39 @@ class LLMServices {
         return await mResponseDelete(this.openai, response_id)
     }
     /**
-     * Extracts response from LLM response object.
-     * @param {Object[]} responses - Array of LLM response objects
+     * Extracts responses from LLM output into a single shape.
+     * @param {Array} llmResponses - LLM output items, message objects, content parts or strings
      * @param {string} provider - LLM provider
-     * @returns {Array} - Array of extracted string responses
+     * @param {string} type - Message type to stamp on each response, defaults to `message`
+     * @returns {object[]} - Array of `{ id, message, response_id, role, type, }`
      */
-    extractResponses(llmResponses, provider){
+    extractResponses(llmResponses, provider, type='message'){
         if(!llmResponses?.length)
             return []
         const responses = []
         llmResponses.forEach(response=>{
-                if(typeof response==='string' && response.length)
-                    responses.push(response)
-                const { content, created_at, id, thread_id, } = response
-                if(!!content?.length)
-                    content.forEach(content=>{
-                        if(!!content?.text?.value?.length)
-                            responses.push(content.text.value)
-                    })
-
-            })
+            if(Array.isArray(response)){
+                responses.push(...this.extractResponses(response, provider, type))
+                return
+            }
+            if(typeof response==='string'){
+                if(response.trim().length)
+                    responses.push({ message: response.trim(), role: 'assistant', type, })
+                return
+            }
+            if(!response || typeof response!=='object')
+                return
+            const { content, id, output_text, response_id, role='assistant', text, } = response
+            if(Array.isArray(content)){ // message item: extract its content parts, keeping the item's identity
+                this.extractResponses(content, provider, type)
+                    .forEach(part=>responses.push({ ...part, id: part.id ?? id, response_id: part.response_id ?? response_id, role, }))
+                return
+            }
+            const message = [text, text?.value, output_text, content, content?.text, content?.text?.value]
+                .find(value=>typeof value==='string' && value.trim().length)
+            if(message)
+                responses.push({ id, message: message.trim(), response_id, role, type, })
+        })
         return responses
     }
     /**

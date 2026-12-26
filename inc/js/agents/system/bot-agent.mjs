@@ -242,7 +242,8 @@ class Bot {
 		if(typeof messages === 'string' && messages.length)
 			messages = [messages]
 		if(this.#preChatContext.length){
-			messages.unshift(...this.#preChatContext)
+			messages.unshift(...this.#preChatContext
+				.map(({message, role='assistant', })=>({ type: 'message', role, content: message, })))
 			this.#preChatContext = []
 		}
 		if(!this.#conversation){
@@ -298,7 +299,8 @@ class Bot {
 					this.chatBlock(false)
 				}
 			} else
-				greetings = [this.greetings[Math.floor(Math.random() * this.greetings.length)]]
+				greetings = this.#llm?.extractResponses([this.greetings[Math.floor(Math.random() * this.greetings.length)]], undefined, 'greeting')
+					?? [{ message: this.greetings[0], role: 'assistant', type: 'greeting', }]
 			responses.push(...greetings)
 			if(!this.isMyLife) // system bots are shared by all visitors and never chat via `getConversation`, the only reader of this context
 				this.#preChatContext.push(...responses)
@@ -1070,7 +1072,7 @@ class BotAgent {
 	 * @async
 	 * @param {Guid} botId - The Bot id
 	 * @param {boolean} dynamic - Whether to use dynamic greetings, defaults to `false`
-     * @returns {OES_standard_derivativesbject} - Activated Response object: { activeItemId, firstAccess, id, instructions, responses, routine, success, version, }
+     * @returns {Object} - Activated Response object: { activeItemId, firstAccess, id, instructions, responses, routine, success, version, }
 	 */
 	async setActiveBot(botId=this.avatar?.id, dynamic=false){
 		let version
