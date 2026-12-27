@@ -8,8 +8,14 @@ import { Avatar, Q, } from './avatar.mjs'
 import Dataservices from './dataservices.mjs'
 import Globals from './globals.mjs'
 import LLMServices from './llm.mjs'
-import Menu from './menu.mjs'
 import { Conversation, Message } from './models.mjs'
+const Menu = await import('./menu.mjs') // optional: frontends without menus omit `menu.mjs`
+	.then(module=>module.default)
+	.catch(error=>{
+		if(error?.code!=='ERR_MODULE_NOT_FOUND')
+			throw error // menu.mjs exists but is broken
+		return undefined
+	})
 /* module constants */
 const {
 	MAHT_EMAIL,
@@ -58,7 +64,7 @@ const mAlerts = {
 const mSchemas = {
 	...await mBuildSchemas(),
 	dataservices: Dataservices,
-	menu: Menu,
+	...(Menu && { menu: Menu, }),
 }
 /* module construction functions */
 mConfigureSchemaPrototypes()

@@ -2851,15 +2851,16 @@ class Q extends Avatar {
         mcp.tools = mcp.tools.filter(tool=>tool.mylife_auth_required===false)
         return mcp
     }
-	get menu(){
-		if(!this.#Menu){
+	get menu(){ // `undefined` when the frontend has no `menu.mjs`
+		if(!this.#Menu && this.schemas.menu)
 			this.#Menu = new (this.schemas.menu)(this).menu
-		}
 		return this.#Menu
 	}
     get router(){
-        if(!this.#Router)
-            this.#Router = initRouter(new (this.schemas.menu)(this))
+        if(!this.#Router){
+            const Menu = this.schemas.menu
+            this.#Router = initRouter(Menu ? new Menu(this) : undefined)
+        }
         return this.#Router
     }
 	get schemas(){
