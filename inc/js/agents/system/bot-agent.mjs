@@ -949,7 +949,7 @@ class BotAgent {
      * @param {boolean} dynamic - Whether to use LLM for greeting
      * @param {string} greetingPrompt - The prompt for the dynamic greeting
      * @param {Bot} Bot - The bot to greet with, defaults to the active bot
-	 * @returns {object} - The Response object { responses, routine, success, }
+	 * @returns {Object} - The Response object { responses, routine, success, }
      */
     async greeting(dynamic=false, greetingPrompt='Greet me with what we did last', Bot=this.activeBot){
         const greeting = await Bot.greeting(dynamic, greetingPrompt, this.#avatar)

@@ -18,7 +18,7 @@ async function runFunctionCall(functionName, toolArguments, Factory, Avatar, llm
 /**
  * Processes a tool call from the LLM and returns the response.
  * @param {string} functionName - The name of the function to call
- * @param {object} toolArguments - The required arguments for the function call
+ * @param {Object} toolArguments - The required arguments for the function call
  * @param {Factory} Factory - The factory instance
  * @param {Avatar} Avatar - The avatar instance (`this`)
  * @returns {Promise<Object>} - The MyLife Tool Call response object
@@ -178,8 +178,8 @@ async function mFunctionCall(functionName, toolArguments, Factory, Avatar, llmSe
 /* specific function call handlers */
 /**
  * Handles the 'callExternalAgent' function call from the LLM, which makes an agent-to-agent request to an external agent and prepares the response based on the success of the request. Mutates `response` and `Avatar` based on the success of the agent-to-agent request.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the 'callExternalAgent' function call
+ * @param {Object} response - The initial response object to be updated based on the function call outcome
+ * @param {Object} toolArguments - The arguments provided for the 'callExternalAgent' function call
  * @param {Avatar} Avatar - The avatar instance (`this`)
  * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the success of the agent-to-agent request
  */
@@ -200,8 +200,8 @@ async function mFunction_callExternalAgent(response, toolArguments, Avatar){
 }
 /**
  * Handles the 'campaignActivate' function call from the LLM, which creates a campaign report and prepares the response based on the success of the activation. Mutates `response` and `Avatar` based on the success of the activation operation.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the 'campaignActivate' function call
+ * @param {Object} response - The initial response object to be updated based on the function call outcome
+ * @param {Object} toolArguments - The arguments provided for the 'campaignActivate' function call
  * @param {Avatar} Avatar - The avatar instance (`this`)
  * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the success of the activation operation
  */
@@ -216,8 +216,8 @@ async function mFunction_campaignActivate(response, toolArguments, Avatar){
 }
 /**
  * Handles the 'campaignClose' function call from the LLM, which closes a campaign report and prepares the response based on the success of the closure. Mutates `response` and `Avatar` based on the success of the closure operation.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the 'campaignClose' function call
+ * @param {Object} response - The initial response object to be updated based on the function call outcome
+ * @param {Object} toolArguments - The arguments provided for the 'campaignClose' function call
  * @param {Avatar} Avatar - The avatar instance (`this`)
  * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the success of the closure operation
  */
@@ -238,8 +238,8 @@ async function mFunction_campaignClose(response, toolArguments, Avatar){
 }
 /**
  * Handles the 'campaignConnect' function call from the LLM, which connects a campaign report and prepares the response based on the success of the connection. Mutates `response` and `Avatar` based on the success of the connection operation.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the 'campaignConnect' function call
+ * @param {Object} response - The initial response object to be updated based on the function call outcome
+ * @param {Object} toolArguments - The arguments provided for the 'campaignConnect' function call
  * @param {Avatar} Avatar - The avatar instance (`this`)
  * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the success of the connection operation
  */
@@ -254,8 +254,8 @@ async function mFunction_campaignConnect(response, toolArguments, Avatar){
 }
 /**
  * Handles the 'campaignInitialize' function call from the LLM, which initializes a campaign and prepares the response based on the success of the initialization. Mutates `response` and `Avatar` based on the success of the campaign initialization operation.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the 'campaignInitialize' function call
+ * @param {Object} response - The initial response object to be updated based on the function call outcome
+ * @param {Object} toolArguments - The arguments provided for the 'campaignInitialize' function call
  * @param {Avatar} Avatar - The avatar instance (`this`)
  * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the success of the campaign initialization operation
  */
@@ -271,8 +271,8 @@ async function mFunction_campaignInitialize(response, toolArguments, Avatar){
 }
 /**
  * Handles the 'changeTitle' function call from the LLM, which updates the title of a specified item and prepares the frontend instruction for the update. Mutates `response` and `Avatar`.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the 'changeTitle' function call
+ * @param {Object} response - The initial response object to be updated based on the function call outcome
+ * @param {Object} toolArguments - The arguments provided for the 'changeTitle' function call
  * @param {Avatar} Avatar - The avatar instance (`this`)
  * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the success of the title change operation
  */
@@ -307,8 +307,8 @@ async function mFunction_changeTitle(response, toolArguments, Avatar){
 }
 /**
  * Handles the 'confirmRegistration' function call from the LLM, which confirms a member's registration using their email and registration ID, and prepares the response message based on the success of the confirmation. Mutates `response` based on the success of the confirmation operation.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the 'confirmRegistration' function call
+ * @param {Object} response - The initial response object to be updated based on the function call outcome
+ * @param {Object} toolArguments - The arguments provided for the 'confirmRegistration' function call
  * @param {Factory} Factory - The factory instance used to confirm the registration
  * @returns {Promise<void>} - Mutates `response` based on the success of the registration confirmation operation
  */
@@ -327,8 +327,8 @@ async function mFunction_confirmRegistration(response, toolArguments, Factory){
 }
 /**
  * Handles the 'createAccount' function call from the LLM, which creates a MyLife account for the member using their birthdate and passphrase, and prepares the response message based on the success of the account creation. Mutates `response` based on the success of the account creation operation.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the 'createAccount' function call
+ * @param {Object} response - The initial response object to be updated based on the function call outcome
+ * @param {Object} toolArguments - The arguments provided for the 'createAccount' function call
  * @param {Factory} Factory - The factory instance used to create the account
  * @param {Avatar} Avatar - The avatar instance (`this`)
  * @returns {Promise<void>} - Mutates `response` based on the success of the account creation operation
@@ -399,8 +399,8 @@ async function mFunction_getSummary(response, Avatar){
 }
 /**
  * Handles the 'obscure' function call from the LLM, which obscures aspects of a specified item and prepares the frontend instruction for the update. Mutates `response` and `Avatar` based on the success of the obscure operation. An extension/decorator of the `updateSummary` function.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the obscure operation
+ * @param {Object} response - The initial response object to be updated based on the function call outcome
+ * @param {Object} toolArguments - The arguments provided for the obscure operation
  * @param {Avatar} Avatar - The avatar instance (`this`)
  * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the success of the obscure operation
  */
@@ -429,8 +429,8 @@ async function mFunction_obscure(response, toolArguments, Avatar){
 }
 /**
  * Handles the 'prepareSummary' function call from the LLM, which prepares a summary for sharing by setting the appropriate response properties and backup response. Mutates `response` and `Avatar` based on the provided summary and warnings.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the prepare summary operation
+ * @param {Object} response - The initial response object to be updated based on the function call outcome
+ * @param {Object} toolArguments - The arguments provided for the prepare summary operation
  * @param {Avatar} Avatar - The avatar instance (`this`)
  * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the provided summary and warnings
  */
@@ -448,8 +448,8 @@ async function mFunction_prepareSummary(response, toolArguments, Avatar){
 }
 /**
  * Handles the 'registerCandidate' function call from the LLM, which registers a candidate in the system and prepares the response message based on the success of the registration. Mutates `response` based on the success of the registration operation.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the registration process
+ * @param {Object} response - The initial response object to be updated based on the function call outcome
+ * @param {Object} toolArguments - The arguments provided for the registration process
  * @param {Factory} Factory - The factory instance used to register the candidate
  * @returns {Promise<void>} - Mutates `response` based on the success of the registration operation
  */
@@ -463,8 +463,8 @@ async function mFunction_registerCandidate(response, toolArguments, Factory){
 }
 /**
  * Handles the 'updateSummary' function call from the LLM, which updates the summary of a specified item and prepares the frontend instruction for displaying the updated summary. Mutates `response` and `Avatar` based on the success of the update operation.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the update process
+ * @param {Object} response - The initial response object to be updated based on the function call outcome
+ * @param {Object} toolArguments - The arguments provided for the update process
  * @param {Avatar} Avatar - The avatar instance used to update the summary
  * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the success of the update operation
  */

@@ -1051,7 +1051,7 @@ class Share extends EventEmitter {
 /* export functions */
 /**
  * Instantiates a new item and returns the item object.
- * @param {object} item - The item data
+ * @param {Object} item - The item data
  * @param {Avatar} Avatar - The Avatar instance
  * @returns {Item} - The item object (or any extender class: Action, Entry, Issue, Memory, Stance, Value)
  */

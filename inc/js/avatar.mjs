@@ -948,9 +948,9 @@ class Avatar extends EventEmitter {
     }
     /**
      * Start a new conversation.
-     * @param {String} type - The type of conversation, defaults to `chat`
-     * @param {String} form - The form of conversation, defaults to `member-avatar`
-     * @param {String} mbr_id - The member id (optional)
+     * @param {string} type - The type of conversation, defaults to `chat`
+     * @param {string} form - The form of conversation, defaults to `member-avatar`
+     * @param {string} mbr_id - The member id (optional)
      * @returns {Promise<Conversation>} - The Conversation instance
      */
 	async conversationStart(type='chat', form='member-avatar', mbr_id, Bot){
@@ -1483,7 +1483,7 @@ class Avatar extends EventEmitter {
      * Activate a specific Bot.
      * @param {Guid} bid - The bot id
      * @param {boolean} dynamic - Whether to use LLM for greeting and activation, defaults to `false`
-     * @returns {object} - Activated Response object: { activeItemId, firstAccess, id, instructions, responses, routine, success, version, }
+     * @returns {Object} - Activated Response object: { activeItemId, firstAccess, id, instructions, responses, routine, success, version, }
      */
     async setActiveBot(bid, dynamic=false){
         const response = await this.#botAgent.setActiveBot(bid, dynamic)
@@ -2205,7 +2205,7 @@ class Q extends Avatar {
     /**
      * Requests final assessment to reports in Campaign Instance.
      * @param {string} cid - Campaign Instance id
-     * @param {object} report - The report data to submit for final assessment
+     * @param {Object} report - The report data to submit for final assessment
      * @returns {Promise<void>} - The Instance has been erased
      */
     async campaignClose(cid, report){
@@ -2218,8 +2218,8 @@ class Q extends Avatar {
     }
     /**
      * Close all campaign instances for a given session id, such as when a session ends without proper campaign closure. **Note**: each instance is removed from this.#campaigns with `campaignClose()`
-     * @param {object} session - The context Koa Session object to store guest conversation
-     * @param {object} report - The report data to submit for final assessment
+     * @param {Object} session - The context Koa Session object to store guest conversation
+     * @param {Object} report - The report data to submit for final assessment
      * @returns {Promise<void>} - All instances have been prodded or postured for closure
      */
     async campaignServerClose(session, report){
@@ -2256,7 +2256,7 @@ class Q extends Avatar {
      * @public
      * @param {string} message - The chat message content
      * @param {Guid} itemId - The active collection-item id (unused in System Avatar)
-     * @param {object} session - The context Koa Session object to store guest conversation
+     * @param {Object} session - The context Koa Session object to store guest conversation
      * @returns {Promise<Object[]>} - The response(s) to the chat request
     */
     async chat(message, itemId, session){
@@ -2295,8 +2295,8 @@ class Q extends Avatar {
     /** 
      * OVERLOADED: Submits and returns the journal or diary entry to MyLife via API.
 	 * @todo - consent check-in with spawned Member Avatar
-	 * @param {object} summary - Object with story summary and metadata
-	 * @returns {object} - The story document from Cosmos
+	 * @param {Object} summary - Object with story summary and metadata
+	 * @returns {Object} - The story document from Cosmos
      */
 	async entry(summary){
 		summary.being = 'entry'
@@ -2920,12 +2920,12 @@ function mAvatarDropdown(globals, Avatar){
  * Builds the standard API response envelope and clears Avatar's transient state.
  * All API-facing Avatar methods return via this function.
  * @param {Avatar} Avatar - The avatar instance
- * @param {object} payload - { item, responses, success, ...rest }
- * @property {object} item - The item to include in the response, if any\
+ * @param {Object} payload - { item, responses, success, ...rest }
+ * @property {Object} item - The item to include in the response, if any\
  * @property {object[]} responses - The messages to include in the response, if any
  * @property {boolean} success - Whether the operation was successful
- * @property {object} rest - Any additional properties to include in the response
- * @returns {object} - { instructions, item, responses, success, ...rest }
+ * @property {Object} rest - Any additional properties to include in the response
+ * @returns {Object} - { instructions, item, responses, success, ...rest }
  */
 function mBuildResponse(Avatar, { item, responses=[], success=false, ...rest }){
     item = !!item && !(item instanceof Item)

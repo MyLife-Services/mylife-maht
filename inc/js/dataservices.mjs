@@ -580,7 +580,7 @@ class Dataservices {
 	 * @public
 	 * @param {string} being - The type of items to retrieve (almost always required; currently optional for collection retrieval by Assistant Type, as could have several different beings)
 	 * @param {array} [selects=[]] - Fields to select; if empty, selects all fields.
-	 * @param {Array<Object>} [paramsArray=[]] - Additional query parameters.
+	 * @param {Object[]} [paramsArray=[]] - Additional query parameters.
 	 * @param {string} container_id - The container name to use, overriding default.
 	 * @param {string} _mbr_id - The member id to use, overriding default.
 	 * @returns {Promise<Array>} An array of items matching the query parameters.
@@ -710,7 +710,7 @@ class Dataservices {
 	 * Patches an item with the given data. The path for each patch operation is embedded in the data.
 	 * @async
 	 * @param {string} id - The unique identifier for the item to be patched
-	 * @param {Array<Object>} data - The data for patching, including the path and operation
+	 * @param {Object[]} data - The data for patching, including the path and operation
 	 * @param {string} containerId - The container to use, overriding default
 	 * @param {string} partitionId - The partition ID to use, overriding default
 	 * @param {string} etag - The ETag value for concurrency control, optional but recommended to prevent conflicts

@@ -150,7 +150,7 @@ class Datamanager {
 	 * Patches an item with the given data. The path for each patch operation is embedded in the data.
 	 * @async
 	 * @param {string} id - The unique identifier for the item to be patched
-	 * @param {Array<Object>} patches - The data for patching, including the path and operation
+	 * @param {Object[]} patches - The data for patching, including the path and operation
 	 * @param {string} containerId - The container to use, overriding default
 	 * @param {string} partitionId - The partition ID to use, overriding default
 	 * @param {string} etag - The ETag value for concurrency control, optional but recommended to prevent conflicts
