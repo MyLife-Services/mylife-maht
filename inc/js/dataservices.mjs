@@ -166,17 +166,16 @@ class Dataservices {
 	/**
 	 * Get a bot specified by id or type.
 	 * @public
-	 * @param {string} id - The bot id.
-	 * @param {string} type - The bot type.
-	 * @returns {Object} - The bot or `undefined` if no bot found.
+	 * @param {string} id - The bot id
+	 * @param {string} type - The bot type (optional)
+	 * @param {string} containerId - The container to use (optional)
+	 * @returns {Object} - The bot or `undefined` if no bot found
 	 */
-	async bot(id, type='personal-avatar'){
-		if(id){
-			return await this.getItem(id)
-		} else {
-			const bots = await this.bots(type)
-			return bots[0]
-		}
+	async bot(id, type='personal-avatar', containerId){
+		if(id?.length)
+			return await this.getItem(id, containerId)
+		const bots = await this.bots(type)
+		return bots[0]
 	}
 	/**
 	 * Gets all bots of a given type for a given member.
@@ -211,6 +210,27 @@ class Dataservices {
 			_type,
 			'system'
 		)
+	}
+	/**
+	 * Retrieves a specific campaign by its advertisement id and platform ad id.
+	 * @param {Guid} aid - Advertisement id
+	 * @returns {Object} - The campaign document object
+	 */
+	async campaign(aid){
+		const campaign = await this.getItem(aid, 'campaigns', aid)
+		return campaign
+	}
+	async campaignInstance(cid, campaign_id){
+		const campaign = await this.getItem(cid, 'campaigns', campaign_id)
+		return campaign
+	}
+	async campaignInstanceCreate(dataObj){
+		return await this.pushItem(dataObj, 'campaigns')
+	}
+	async campaignInstanceSave(dataObj){
+		const { campaign_id, id, } = dataObj
+		const savedcampaign = await this.patch(id, dataObj, 'campaigns', campaign_id)
+		return savedcampaign
 	}
     /**
      * Challenges access to a member ID via passphrase, running against a stored procedure in the database.
@@ -496,22 +516,22 @@ class Dataservices {
 	 * @async
 	 * @public
 	 * @param {string} id - The unique identifier for the item.
-	 * @param {string} container_id - The container to use, overriding default: `Members`.
+	 * @param {string} containerId - The container to use, overriding default: `Members`.
 	 * @param {string} mbr_id - The member id to use, overriding default.
 	 * @returns {Promise<Object>} The item corresponding to the provided ID.
 	 */
-	async getItem(id, container_id, mbr_id=this.mbr_id) {
-		if(!id)
+	async getItem(id, containerId, mbr_id=this.mbr_id) {
+		if(!id?.length)
 			return null
 		try{
 			return await this.#Datamanager.getItem(
 				id,
-				container_id,
+				containerId,
 				{ partitionKey: mbr_id, populateQuotaInfo: false, },
 			)
 		}
 		catch(error){
-			console.log('Dataservices::getItem()::error', error, id, mbr_id, container_id,)
+			console.log('Dataservices::getItem()::error', error, id, mbr_id, containerId)
 			return null
 		}
 	}
@@ -524,7 +544,7 @@ class Dataservices {
 	 * @param {string} value - Value to match.
 	 * @param {string} container_id - The container name to use, overriding default.
 	 * @param {string} _mbr_id - The member id to use, overriding default.
-	 * @returns {Promise<object>} An object (initial of arrau) matching the query parameters.
+	 * @returns {Promise<Object>} An object (initial of arrau) matching the query parameters.
 	 */
 	async getItemByField(being, field, value, container_id, _mbr_id=this.mbr_id){
 		const _item =  await this.getItemByFields(
@@ -543,7 +563,7 @@ class Dataservices {
 	 * @param {array} fields - Array of name/value pairs to select, format: [{name: `@${field}`, value: value}],
 	 * @param {string} container_id - The container name to use, overriding default.
 	 * @param {string} _mbr_id - The member id to use, overriding default.
-	 * @returns {Promise<object>} An object (initial of arrau) matching the query parameters.
+	 * @returns {Promise<Object>} An object (initial of arrau) matching the query parameters.
 	 */
 	async getItemByFields(being, fields, container_id, _mbr_id=this.mbr_id){
 		const _items =  await this.getItemsByFields(
@@ -631,6 +651,14 @@ class Dataservices {
 		return await this.#Datamanager.hostedMembers(validations)
 	}
 	/**
+	 * Retrieves partition key paths for a given container.
+	 * @param {string} containerId - The name of the container
+	 * @returns {string[]} An array of partition key paths for the specified container
+	 */
+	partitionKeys(containerId){
+		return this.#Datamanager.partitionKeys(containerId)
+	}
+	/**
 	 * Patches an item by its ID with the provided data.
 	 * @async
 	 * @param {string} id - The unique identifier for the item to be patched
@@ -668,9 +696,13 @@ class Dataservices {
 		while(patchOperations.length){
 			patchBatches.push(patchOperations.splice(0, 10))
 		}
-		let endResult
+		let endResult,
+			currentEtag = etag
 		for(const batch of patchBatches){ // Perform the patch operation(s) for each batch
-			endResult = await this.patchItem(id, batch, containerId, partitionId ?? data?.mbr_id, etag)
+			endResult = await this.patchItem(id, batch, containerId, partitionId ?? data?.mbr_id, currentEtag)
+			if(!endResult?.id) // failed patch returns `{}`; stop so later batches don't apply on a stale state
+				break
+			currentEtag = endResult._etag // each successful patch issues a new etag
 		}
 		return endResult
 	}

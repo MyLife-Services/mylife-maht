@@ -65,7 +65,7 @@ async function experienceCast(ctx){
 /**
  * Conducts active Living-Experience for member. Passes data to avatar to manages the start, execution and completion of a member experience. Note: ctx.request.body is free JSON in order to tolerate a number of success/failure conditions.
  * @param {Koa} ctx - Koa Context object. **note** `ctx.request.body` is free JSON parsed by intelligence
- * @returns {Promise<object>} - Promise object represents object with following properties.
+ * @returns {Promise<Object>} - Promise object represents object with following properties.
  * @property {boolean} success - Success status.
  * @property {array} events - Array of next Event(s).
  * @property {Object} scene - Scene data, regardless if "current" or new.
@@ -116,7 +116,7 @@ async function experienceNavigation(ctx){
 /**
  * Returns experiences relevant to member. If first request of session, will return mandatory system experience, if exists **and begin executing it**! On subsequent requests, just returns experiences.
  * @param {Koa} ctx - Koa Context object.
- * @returns {Promise<object>} - Promise object represents `ctx.body` object with following properties.
+ * @returns {Promise<Object>} - Promise object represents `ctx.body` object with following properties.
  * @property {string<Guid>} autoplay - Autoplay Experience with this id.
  * @property {array} experiences - Array of Experience shorthand objects.
  */
@@ -206,7 +206,7 @@ async function memory(ctx){
 /**
  * Given an itemId, obscures aspects of contents of the data record.
  * @param {Koa} ctx - Koa Context object
- * @returns {Promise<object>} - Promise object representing obscured item
+ * @returns {Promise<Object>} - Promise object representing obscured item
  */
 async function obscure(ctx){
     await mAPIKeyValidation(ctx)

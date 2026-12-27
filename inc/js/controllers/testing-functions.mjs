@@ -3,7 +3,7 @@
 /**
  * Get or start "Missions with Moka," our AlphaDog Alpha Tester companion intelligence.
  * @param {Koa} ctx - Koa context object
- * @returns {Promise<object>} - The AlphaDog mission response
+ * @returns {Promise<Object>} - The AlphaDog mission response
  */
 async function mission(ctx){
 	const { mid: missionId, } = ctx.params
@@ -15,7 +15,7 @@ async function mission(ctx){
 /**
  * Interact with AlphaDog to start/continue a mission.
  * @param {Koa} ctx - Koa context object
- * @returns {Promise<object>} - The AlphaDog mission play response
+ * @returns {Promise<Object>} - The AlphaDog mission play response
  */
 async function missionPlay(ctx){
 	const { mid: missionId, } = ctx.params

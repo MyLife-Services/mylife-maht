@@ -108,7 +108,7 @@ class BotFactory extends EventEmitter{
 	 * @returns {Object} - The bot data
 	 */
 	async bot(id, type=mDefaultBotType, mbr_id, proxyUrl){
-		if(id?.length && !this.globals.isValidGuid(id)){
+		if(id?.length && this.globals.isValidGuid(id)){
 			const bot = await this.dataservices.bot(id, type)
 			if(!!bot && bot?.id?.length)
 				return bot
@@ -277,13 +277,13 @@ class BotFactory extends EventEmitter{
 	 * Returns bot toolset, either as a direct array or a completed JSON version of tool specifics from JSON-SCHEMA files.
 	 * @public
 	 * @param {string} type - The bot type
-	 * @param {String[]} overrides - any local or data-specific tool additions (optional)
-	 * @param {Object} options - specific options related to blocking (optional)
+	 * @param {string[]} overrides - any local or data-specific tool additions (optional)
+	 * @param {Object} options - specific options (optional): `{ allowed_domains, blocked, max_num_results, score_threshold, vectorstore_id, }`; `max_num_results` (integer 1-50) and `score_threshold` (0-1) limit `file_search` and are omitted when not set
 	 * @param {boolean} expanded - Whether to return full tool instructions or not; defaults to `true`
 	 * @return {Object[]} - The bot tools, either as an array of tool names or an array of tool instruction objects depending on `expanded` parameter
 	 */
 	botTools(type, overrides=[], options={}, expanded=true){
-		const { allowed_domains=['humanremembranceproject.org'], blocked=[], vectorstore_id='', } = options
+		const { allowed_domains=['humanremembranceproject.org'], blocked=[], max_num_results, score_threshold, vectorstore_id='', } = options
 		const toolList = (mBotInstructions[type]?.tools ?? []) // stored in templates as name only
 			.filter(tool=>!blocked.includes(tool)) // remove blocked elements
 		for (const override of overrides)
@@ -296,10 +296,16 @@ class BotFactory extends EventEmitter{
 				switch(toolName){
 					case 'code_interpreter':
 						return // not allowed currently
-					case 'file_search':
-						return vectorstore_id?.length
-							? { type: 'file_search', vector_store_ids: [vectorstore_id], }
-							: undefined
+					case 'file_search': {
+						if(!vectorstore_id?.length)
+							return
+						const fileSearch = { type: 'file_search', vector_store_ids: [vectorstore_id], }
+						if(Number.isInteger(max_num_results) && max_num_results>=1 && max_num_results<=50)
+							fileSearch.max_num_results = max_num_results
+						if(typeof score_threshold==='number' && score_threshold>=0 && score_threshold<=1)
+							fileSearch.ranking_options = { score_threshold, }
+						return fileSearch
+					}
 					case 'web_search':
 						const tool = { type: 'web_search', }
 						if(allowed_domains?.length)
@@ -449,7 +455,7 @@ class BotFactory extends EventEmitter{
 	 * Gets a specified `experience` from database.
 	 * @public
 	 * @param {guid} xid - The experience id in Cosmos
-	 * @returns {Promise<object>} - The experience data object
+	 * @returns {Promise<Object>} - The experience data object
 	 */
 	async getExperience(xid){
 		if(!xid) 
@@ -485,11 +491,13 @@ class BotFactory extends EventEmitter{
 	}
 	/**
 	 * Retrieves a collection item by Id.
-	 * @param {Guid} id - The id of the collection item to retrieve.
+	 * @param {Guid} id - The id of the collection item to retrieve
+	 * @param {string} containerId - The container id where the item is stored (optional)
+	 * @param {string} partitionId - The partition id where the item is stored (optional)
 	 * @returns {Object} - The item.
 	 */
-	async item(id){
-		return await this.dataservices.getItem(id)
+	async item(id, containerId, partitionId){
+		return await this.dataservices.getItem(id, containerId, partitionId)
 	}
 	/**
 	 * Proxy for modular mHelp() function.
@@ -568,7 +576,7 @@ class BotFactory extends EventEmitter{
 	/**
 	 * Updates bot data in the database.
 	 * @param {Object} botData - The bot data to update
-	 * @returns {Promise<object>} - the bot document from the database
+	 * @returns {Promise<Object>} - the bot document from the database
 	 */
 	async updateBot(botData){
 		const bot = await this.#dataservices.updateBot(botData)
@@ -739,7 +747,7 @@ class AgentFactory extends BotFactory {
 	/**
 	 * Creates a new `Share` in the `share` container.
 	 * @param {Object} shareData - The share object data
-	 * @returns {Promise<object>} - The created share object
+	 * @returns {Promise<Object>} - The created share object
 	 */
 	async createShare(shareData){
 		const {
@@ -807,6 +815,14 @@ class AgentFactory extends BotFactory {
 		mDataservices.deleteItem(shareId, 'shares', 'memory') // delete share in `shares`; no await
 		return true
 	}
+	/**
+	 * Extracts the differences between an item and its previous version, returning a structured object that highlights the changes. This is useful for tracking updates and modifications to items over time.
+	 * @param {Object} obj - The object containing the item data to compare against its previous version
+	 * @returns {Object} - The structured object highlighting the changes
+	 */
+	async extractItemDataDiff(obj){
+		return await mExtractItemDataDiff(obj, this)
+	}
 	async getAlert(_alert_id){
 		const _alert = mAlerts.system.find(alert => alert.id === _alert_id)
 		return _alert ? _alert : await mDataservices.getAlert(_alert_id)
@@ -860,7 +876,7 @@ class AgentFactory extends BotFactory {
 	/**
 	 * Retrieves a mission by id. If not found, it will create a new mission from the template.
 	 * @param {Guid} missionId - The mission id
-	 * @returns {Promise<object>} - The mission object
+	 * @returns {Promise<Object>} - The mission object
 	 */
 	async mission(missionId){
 		let mission = await this.dataservices.getItem(missionId)
@@ -933,7 +949,7 @@ class AgentFactory extends BotFactory {
 	 * Note: All `value` typeof Array will by default completely overwrite underlying array; only specified properties (like `feedback`) add/remove.
 	 * @todo - run through consent engine
 	 * @param {Array|Object} values - The values to set in the core, either as an array of { key, value } objects or as a single object with key-value pairs.
-	 * @returns {Promise<object>} - The updated values in `core`
+	 * @returns {Promise<Object>} - The updated values in `core`
 	 */
 	async setCoreValues(values){
 		if(Array.isArray(values))
@@ -962,7 +978,7 @@ class AgentFactory extends BotFactory {
 	/**
 	 * Updates a collection item.
 	 * @param {Object} item - The item to update
-	 * @returns {Promise<object>} - The updated item
+	 * @returns {Promise<Object>} - The updated item
 	 */
 	async updateItem(item){
 		if(!this.globals.isValidGuid(item?.id))
@@ -973,7 +989,7 @@ class AgentFactory extends BotFactory {
 	/**
 	 * Updates a share in the `shares` container
 	 * @param {Object} shareData - The share data to update
-	 * @returns {Promise<object>} - The updated share object
+	 * @returns {Promise<Object>} - The updated share object
 	 */
 	async updateShare(shareData){
 		const { anonymous, conclusion, guessable, id, pov, restrictions, scope, title, voice, } = shareData
@@ -1061,6 +1077,25 @@ class MyLifeFactory extends AgentFactory {
 		const Bot = await new BotFactory(mbr_id)
 			.init()
 		return Bot
+	}
+	/**
+	 * Retrieves a specific campaign by its advertisement id.
+	 * @param {Guid} aid - Advertisement id
+	 * @returns {Object} - The campaign document object
+	 */
+	async campaign(aid){
+		const campaign = await mDataservices.campaign(aid)
+		return campaign
+	}
+	async campaignInstanceCreate(Campaign){
+		const campaign = await mDataservices.campaignInstanceCreate(Campaign.core)
+		return campaign
+	}
+	async campaignInstanceSave(Campaign){
+		const { campaign_id, core, id, } = Campaign
+		const obj = await mExtractItemDataDiff(core, this, 'campaigns', campaign_id)
+		const campaign = await mDataservices.campaignInstanceSave(obj)
+		return id
 	}
 	/**
 	 * Compares registration email against supplied email to confirm `true`. **Note**: does not care if user enters an improper email, it will only fail the encounter, as email structure _is_ confirmed upon initial data write.
@@ -1288,7 +1323,7 @@ class MyLifeFactory extends AgentFactory {
     /**
      * Validate registration id.
      * @param {Guid} registrationId - The registration id
-     * @returns {Promise<object>} - Registration data from system datacore
+     * @returns {Promise<Object>} - Registration data from system datacore
      */
 	async validateRegistration(registrationId){
 		if(!registrationId?.length)
@@ -1610,6 +1645,32 @@ inspect(_all=false){
 exports.${_className} = ${_className}`
 	return classCode
 }
+/**
+ * Creates item data diff object for updateItem calls, comparing current item data with saved item data and returning only the fields that have changed.
+ * @param {Object} item - Item data already extracted from class
+ * @param {Factory} factory - The factory instance, used to retrieve saved item data for comparison
+ * @returns {Object} - The updated item data containing only the fields that have changed
+ */
+async function mExtractItemDataDiff(item, factory, containerId, partitionId){
+    const updatedItem = {
+        id: item.id,
+    }
+	if(partitionId?.length && containerId?.length){ // update `item` with appropriate system keys
+		const partitionKeys = await factory.dataservices.partitionKeys(containerId)
+		for(const partitionKey of partitionKeys)
+			if(partitionKey!=='mbr_id' && partitionKey!=='id')
+				updatedItem[partitionKey] = item?.[partitionKey] ?? partitionId
+	}
+    const savedItem = await factory.item(updatedItem.id, containerId, partitionId)
+     for(const key of Object.keys(item)){
+        const newValue = item[key]
+        if(key==='id' || (savedItem?.[key] && newValue===savedItem[key]))
+            continue
+        updatedItem[key] = newValue
+    }
+    updatedItem._etag = savedItem?._etag
+    return updatedItem
+}
 function mGenerateClassFromSchema(_schema) {
 	const { name, properties } = _schema
 	const _classCode = mGenerateClassCode(name, properties)
@@ -1651,7 +1712,7 @@ function mIsMyLife(_mbr_id){
 }
 /**
  * Builds the schemas object by loading raw JSON from globals and processing each through the sanitize/generate pipeline.
- * @returns {Promise<object>} - Object keyed by class name, value is the generated class
+ * @returns {Promise<Object>} - Object keyed by class name, value is the generated class
  */
 async function mBuildSchemas(){
 	const rawSchemas = await mGlobals.schemas

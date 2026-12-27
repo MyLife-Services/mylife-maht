@@ -91,7 +91,7 @@ function mcpClientAllowsRequest(capabilities){
  * @param {Object} instructions - Instructions for the request
  * @param {string} id - Request ID (optional)
  * @param {function} callback - Callback function (optional)
- * @returns {Promise<object>} - The result of the MCP client request: { error, mcpRequest, }
+ * @returns {Promise<Object>} - The result of the MCP client request: { error, mcpRequest, }
  */
 async function mcpClientRequest(capabilities, Globals, transport, originalRequest, explanation, instructions, id, callback){
     let error,
@@ -144,7 +144,7 @@ async function mcpClientRequest(capabilities, Globals, transport, originalReques
 /**
  * Handles a MCP login request.
  * @param {Koa} ctx - Koa context object
- * @returns {Promise<object>} - The result of the login request { error, result, toolListChanged, }
+ * @returns {Promise<Object>} - The result of the login request { error, result, toolListChanged, }
  */
 async function mcpLogin(ctx){
     const { Globals, request: { body: { id, jsonrpc, params, }={}, }, state, } = ctx
@@ -834,7 +834,7 @@ function mMcpCursor(array, base64Cursor, pageSize=mPageSize){
  * @param {string} instructions - Additional instructions for the sample (optional)
  * @param {string} id - Unique identifier for the sample (optional, will generate if not provided)
  * @param {function|object|string} callback - Callback function to handle the sampling response (optional)
- * @returns {Promise<object>} - Request Envelope `{ externalId, id, request: { callback, mcp, mylife, original, protocolVersion, type } }`
+ * @returns {Promise<Object>} - Request Envelope `{ externalId, id, request: { callback, mcp, mylife, original, protocolVersion, type } }`
  */
 function mMcpElicit(originalRequest, message, requestedSchema, id, callback){
     const mcpRequest = {
@@ -879,7 +879,7 @@ function mMcpError(ctx, errorCode=404, code=-32001, message='unknown failure', i
 /**
  * Perform MCP initialization checks. Sets session metadata and returns result or error.
  * @param {Koa} ctx - Koa context object
- * @returns {Promise<object>} - MCP Initialization result or generic error
+ * @returns {Promise<Object>} - MCP Initialization result or generic error
  */
 async function mMcpInitializationChecks(ctx){
     let error,
@@ -949,7 +949,7 @@ async function mMcpInitializationChecks(ctx){
  * @param {Object} args - Arguments for the login request
  * @param {string} jsonrpc - JSON-RPC version
  * @param {string|number} id - Unique identifier for the request
- * @returns {Promise<object>} - The result of the login request
+ * @returns {Promise<Object>} - The result of the login request
  */
 async function mMcpLogin(ctx, transport, args, jsonrpc, id){
     const { mbr_id: memberId, passphrase: memberPassphrase, } = args
@@ -989,7 +989,7 @@ async function mMcpLogin(ctx, transport, args, jsonrpc, id){
  * @param {string} instructions - Additional instructions for the sample (optional)
  * @param {string} id - Unique identifier for the sample (optional, will generate if not provided)
  * @param {function|object|string} callback - Callback function to handle the sampling response (optional)
- * @returns {Promise<object>} - Request Envelope `{ externalId, id, request: { callback, mcp, mylife, original, protocolVersion, type } }`
+ * @returns {Promise<Object>} - Request Envelope `{ externalId, id, request: { callback, mcp, mylife, original, protocolVersion, type } }`
  */
 function mMcpSample(originalRequest, explanation, instructions, id, callback){
     const mcpRequest = {

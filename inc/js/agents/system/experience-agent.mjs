@@ -409,7 +409,7 @@ class ShareAgent {
     /**
      * Create share with new data.
      * @param {Object} shareData - The share data object
-     * @returns {Promise<object>} - The updated Share object
+     * @returns {Promise<Object>} - The updated Share object
      */
     async create(shareData){
         const share = await this.#factory.createShare(shareData)
@@ -430,7 +430,7 @@ class ShareAgent {
     /**
      * Get a share data by id.
      * @param {Guid} sid - The share id
-     * @returns {Promise<object>} - The MemberShare document
+     * @returns {Promise<Object>} - The MemberShare document
      */
     async getShare(shareId){
         let response = await this.#factory.getShare(shareId, this.#factory.mbr_id)
@@ -452,7 +452,7 @@ class ShareAgent {
      * Get a memory `Header`.
 	 * @param {guid} instanceId - Share instanceId
      * @param {Avatar} avatar - The Avatar object
-     * @returns {Promise<object>} - The Share header object
+     * @returns {Promise<Object>} - The Share header object
      */
     async header(instanceId, avatar){
         const Share = this.share(instanceId)
@@ -549,7 +549,7 @@ class ShareAgent {
     /**
      * Stops a share experience.
      * @param {Guid} instanceId - The Share instance id
-     * @returns {Promise<object>} - The share stop object
+     * @returns {Promise<Object>} - The share stop object
      */
     async stop(instanceId){
         const Share = this.share(instanceId)
@@ -564,7 +564,7 @@ class ShareAgent {
     /**
      * Update a share with provided data.
      * @param {Object} shareData - The share data object
-     * @returns {Promise<object>} - The updated Share object
+     * @returns {Promise<Object>} - The updated Share object
      */
     async update(shareData){
         return await this.#factory.updateShare(shareData)
@@ -769,7 +769,7 @@ async function mEventDialog(Event, Experience, iteration=0){
  * @param {ExperienceEvent} Event - Event object
  * @param {Experience} Experience - Experience instance
  * @param {number} iteration - The current iteration number
- * @returns {Promise<object>} - Synthetic Input Event
+ * @returns {Promise<Object>} - Synthetic Input Event
  * @note - review https://platform.openai.com/docs/assistants/tools/defining-functions
  */
 async function mEventInput(memberInput, Event, Experience, iteration=0){

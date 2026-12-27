@@ -47,7 +47,7 @@ const mHandlers = { /* A2A handlers, represent piping between avatars and perfor
                 question += 'QUESTION: ' + params.question + '\n'
             if(!question?.length)
                 return sendError(ctx, 400, -32602, 'Invalid request: question is required', { type: 'invalid_request' })
-            const { error, responses, success, } = await Avatar.chat(question, undefined, ctx)
+            const { error, responses, success, } = await Avatar.chat(question, undefined, ctx.session)
             const parts = []
             if(success && responses?.length)
                 for(const response of responses){
@@ -211,7 +211,7 @@ async function a2aCard(ctx){
 /**
  * Validates and serves the A2A contract by id.
  * @param {Koa} ctx - Koa context
- * @returns {Promise<object>} - The A2A contract object
+ * @returns {Promise<Object>} - The A2A contract object
  */
 async function a2aContract(ctx){
     const { contractId, } = ctx.params
@@ -255,7 +255,7 @@ async function a2aContract(ctx){
  * @param {string|null} skillId - The ID of the skill to invoke, defaults to `chat
  * @param {string} request - The text request to send
  * @param {string} url - The URL to send the request
- * @returns {Promise<object>} - The response from the external A2A request { response, status, success, }
+ * @returns {Promise<Object>} - The response from the external A2A request { response, status, success, }
  */
 async function a2aExternalRequest(messageId, skillId='chat', request, url){
     const response = {

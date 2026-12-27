@@ -389,7 +389,7 @@ async function startExperience(experienceId){
  * @param {string} message - The message to submit
  * @param {string} role - The role of the message, default=`member`
  * @param {boolean} hideMemberChat - The hide member chat flag, default=`true`
- * @returns {Promise<object>} - The return is the chat response object: { instruction, responses, success, }
+ * @returns {Promise<Object>} - The return is the chat response object: { instruction, responses, success, }
  */
 async function submit(message, role='member', hideMemberChat=true){
 	if(!message?.length)
