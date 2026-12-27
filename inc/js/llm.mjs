@@ -74,6 +74,14 @@ class LLMServices {
         return true
     }
     /**
+     * Returns the base model for the specified provider, or the default provider if none specified.
+     * @param {string} providerName - LLM provider name, default `this.defaultLlmProvider`
+     * @returns {string} - The base model for the specified provider
+     */
+    baseModel(providerName=this.defaultLlmProvider){
+        return mBaseModel
+    }
+    /**
      * One-shot chat completion without conversation/thread overhead. [API documentation](https://developers.openai.com/api/reference/typescript/resources/chat/subresources/completions/methods/create)
      * @param {string} systemInstruction - System-level instruction for the model
      * @param {string} userContent - User content to process
@@ -90,7 +98,7 @@ class LLMServices {
                 messages.push({ role: 'user', content: userContent })
             const llmProvider = { model, type: 'completion', }
             if(parseFloat(model.split('-').filter(item=>item!=='gpt')?.[0])>=5)
-                llmProvider.reasoning_effort = 'none'
+                llmProvider.reasoning_effort = mDefaultReasoningLevel ?? 'none'
             const completion = await mResponse(this.openai, llmProvider, undefined, messages)
             response = completion.choices?.[0]?.message ?? {}
         } catch(error) {
@@ -195,7 +203,7 @@ class LLMServices {
      * Given member input, get a response from the specified LLM service.
      * @documentation [Handling function calls](https://platform.openai.com/docs/guides/function-calling#handling-function-calls)
      * @param {string} conversation_id - Conversation id (from thread id)
-     * @param {string} llmProvider - LLM provider object: { *id, model, provider, *type, variables, version, }
+     * @param {string} llmProvider - LLM provider object: { *id, model, provider, *type, version, }
      * @param {string} input - Member input text, message strings, or system instructions array (limit 20 max)
      * @param {AgentFactory} factory - Avatar Factory object to process request
      * @param {Avatar} Avatar - Avatar object
@@ -674,7 +682,7 @@ function mConversationVersionCheck(conversationVersion, currentVersion=mOpenAIAp
 }
 /**
  * Converts tool response to a sanitized format for LLM response generation. This is required as tools can return a variety of content, but LLM response generation requires a consistent format.
- * @param {Object} llmProvider - LLM provider object { *model, *provider, *type, variables, version, }
+ * @param {Object} llmProvider - LLM provider object { *model, *provider, *type, version, }
  * @param {Object} toolResponse - The MyLife response from the tool function call
  * @param {Object} providerOptions - Additional options for specific LLM providers, such as call_id
  * @returns {Object} - Sanitized tool response in expected format for LLM response generation
@@ -876,11 +884,9 @@ async function mResponse(openai, llmProvider={}, Bot, input, options={}){
                                     ?? llmProvider.model
                                 const fallbackModel = mBaseModel
                                 if(failedModel===fallbackModel)
-                                    rethrow // will never succeed, system .env `OPENAI_MODEL_CORE_BOT` needs update
-                                const response = await openai.responses.create({
-                                    model: fallbackModel,
-                                    input,
-                                })
+                                    throw error // will never succeed, system .env `OPENAI_MODEL_CORE_BOT` needs update
+                                request.model = fallbackModel
+                                const response = await openai.responses.create(request)
                                 llmProvider.model = fallbackModel
                                 if(!mWarningModelDeprecation){
                                     mWarningModelDeprecation = true
