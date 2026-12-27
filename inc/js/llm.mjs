@@ -11,11 +11,12 @@ const {
     OPENAI_MAX_INSTRUCTIONS_LENGTH,
     OPENAI_MAX_OUTPUT_TOKENS,
     OPENAI_MODEL_CORE_BOT: mBaseModel='gpt-4o-mini',
+    OPENAI_MODEL_CORE_BOT_REASONING: mDefaultReasoningLevel,
     OPENAI_ORG_KEY: mOrganizationKey,
     OPENAI_API_VERSION: mOpenAIApiVersion = '7.62.0',
+    SYSTEM_DEFAULT_PROVIDER: mDefaultLLMProvider = 'openai',
 } = process.env
-const mDefaultLLMProvider = 'openai',
-    mCompactionThreshold = parseInt(OPENAI_COMPACTION_THRESHOLD) || 100,
+const mCompactionThreshold = parseInt(OPENAI_COMPACTION_THRESHOLD) || 100,
     mExchangeFidelity = parseInt(OPENAI_EXCHANGE_FIDELITY) || 15,
     mIgnoredItemTypes = new Set(['reasoning', 'compaction', 'file_search_call', 'web_search_call', 'image_generation_call', 'code_interpreter_call', 'mcp_call', 'mcp_list_tools', 'mcp_approval_request', 'mcp_approval_response', 'computer_call', 'computer_call_output', 'local_shell_call', 'local_shell_call_output', 'shell_call', 'shell_call_output', 'apply_patch_call', 'apply_patch_call_output', 'tool_search_call', 'tool_search_output', 'additional_tools', 'configuration_update', 'program', 'program_output', 'custom_tool_call', 'custom_tool_call_output',]),
     mMaxInstructionsLength = parseInt(OPENAI_MAX_INSTRUCTIONS_LENGTH) || 256000, // note: `??` does not parse NaN
@@ -23,6 +24,7 @@ const mDefaultLLMProvider = 'openai',
     mMaxConversationItemBatchSize = 20,
     mTimeoutMs = parseInt(OPENAI_API_CHAT_TIMEOUT) || 55000,
     mUnknownItemTypes = new Set()
+let mWarningModelDeprecation = false
 /* class definition */
 /** conversationModernize
  * LLM Services class.
@@ -289,6 +291,9 @@ class LLMServices {
                         }
                         default: {
                             console.log(response_id, `getLLMResponse()::total_tokens: ${ usage.total_tokens }, output_tokens: ${ usage.output_tokens }`)
+                            if(messages.length>1)
+                                console.log(response_id, `getLLMResponse()::multiple messages:`, messages
+                                    .map(({ id, phase, status, content, })=>({ id, phase, status, preview: content?.[0]?.text?.slice(0, 20), })))
                             llmMessages.push(...messages.map(message => mMessageConvert(this.provider, message, response_id)))
                             return llmMessages
                         }
@@ -356,14 +361,21 @@ class LLMServices {
         }
     }
     /* getters/setters */
+    get defaultLlmProvider(){
+        return mDefaultLLMProvider
+    }
     get openai(){
-        return this.provider
+        return this.#getProvider('openai')
     }
     get provider(){
-        return this.#llmProviders[0]
+        return this.#getProvider()
     }
     get providers(){
         return this.#llmProviders
+    }
+    /* private methods */
+    #getProvider(providerName=this.defaultLlmProvider){
+        return this.#llmProviders[providerName] || this.#llmProviders[0]
     }
 }
 /* module functions */
@@ -766,7 +778,7 @@ function mMessageConvert(provider, message, response_id){
                 messageConverted.status = 'completed'
                 messageConverted.type = 'message'
             } else
-                messageConverted = message
+                messageConverted = { ...message, response_id, }
             break
     }
     return messageConverted
@@ -851,8 +863,39 @@ async function mResponse(openai, llmProvider={}, Bot, input, options={}){
                         request.previous_response_id = previous_response_id
                 }
                 if(reasoning_effort?.length)
-                    request.reasoning = { effort: reasoning_effort }
+                    request.reasoning = { effort: reasoning_effort, }
                 response = await openai.responses.create(request)
+                    .catch(async error=>{
+                        const code = error?.code
+                            ?? error?.status
+                            ?? 500
+                        const requestId = error?.requestID
+                        switch(code){
+                            case 'model_not_found': {
+                                const failedModel = error?.error?.message?.match(/`([^`]+)`/)?.[1] // [1] is correct, [0] is entire match
+                                    ?? llmProvider.model
+                                const fallbackModel = mBaseModel
+                                if(failedModel===fallbackModel)
+                                    rethrow // will never succeed, system .env `OPENAI_MODEL_CORE_BOT` needs update
+                                const response = await openai.responses.create({
+                                    model: fallbackModel,
+                                    input,
+                                })
+                                llmProvider.model = fallbackModel
+                                if(!mWarningModelDeprecation){
+                                    mWarningModelDeprecation = true
+                                    console.warn(`LLMServices::getLLMResponse()::warning - model ${ failedModel } not found, for request ${ requestId } falling back to ${ fallbackModel }. Please check system .env OPENAI_MODEL_CORE_BOT variable and ${ Bot.type } template for correct model specification.`)
+                                }
+                                return response
+                            }
+                            case 404:
+                                console.error(`LLMServices::getLLMResponse()::error 404 - conversation not found`, error)
+                                break
+                            default:
+                                console.error(`LLMServices::getLLMResponse()::error ${ code }`, error)
+                                break
+                        }
+                    })
                 break
             }
             case 'completion': // chat completion

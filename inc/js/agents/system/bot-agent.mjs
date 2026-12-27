@@ -63,21 +63,12 @@ class Bot {
 		this.#greetingRoutine = this.#type.replace('personal-', '')
 		this.#instructionNodes = this.#factory.botInstructionNodes(type)
 		this.#llmProvider = {
-				...(
-					providers.find(provider=>provider.provider===(defaultProvider ?? llmProvider))
-						?? factory.botLLMProvider(this.#type)
-						?? {}
-				)
-			}
-		this.#llmProvider.variables = [
-			...new Set(
-				[
-					...variables,
-					...(this.#llmProvider.variables ?? [])
-				]
-					.filter(v => typeof v === "string")
+			...(
+				providers.find(provider=>provider.provider===(defaultProvider ?? llmProvider))
+					?? this.#factory.botLLMProvider(this.#type)
+					?? {}
 			)
-		]
+		}
 		this.#retirable = retirable
 			?? this.#factory.botRetirable(this.#type)
 			?? true
