@@ -11,6 +11,7 @@ const mHelpInitiatorContent = {
 const mNewGuid = ()=>crypto.randomUUID()
 /* module variables */
 let mActiveHelpType, // active help type, currently entire HTMLDivElement
+    mAvatar,
     mChatAudioIcon,
     mChatAudioPopup,
     mAvatarName,
@@ -270,6 +271,24 @@ class Datamanager {
     async collections(type=''){
         const url = `/members/collections/${ type }`
         const response = await this.#fetch(url)
+        return response
+    }
+    /**
+     * Configures the active bot for this session; system (visitor) or member page.
+     * @param {Object} params - Parameters object, generally URL parameters: { aid, adaid, bid, ... }
+     * @param {boolean} system - System `true` or validated member `false` (default) page
+     * @returns {Promise<Object>} - { activeBot, instructions, missions, responses, success, }
+     */
+    async configure(params={}, system=false){
+        const url = `${ system ? '' : '/members' }/configure`
+        const options = {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(params)
+        }
+        const response = await this.#fetch(url, options)
         return response
     }
     /**
@@ -1294,6 +1313,18 @@ class Globals {
         return undashedString.replace(/ /g, '-').toLowerCase()
     }
     /* getters/setters */
+    get Avatar(){
+        if(!mAvatar)
+            this.Avatar = undefined
+        return mAvatar
+    }
+    set Avatar(avatar){
+        mAvatar = avatar
+            ?? window?.mylifeAvatar
+            ?? window?.mylifeAvatarData
+            ?? window?.avatar
+        this.chatInputPlaceholder = `Type your message to ${ mAvatar?.name ?? 'System Avatar' }`
+    }
     get ChatContainer(){
         return mChatContainer
     }

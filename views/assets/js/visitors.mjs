@@ -7,6 +7,7 @@ const hide = mGlobals.hide
 const retract = mGlobals.retract
 const show = mGlobals.show
 /* variables */
+const mMissions = []
 let mAwaitingResponse = false,
     mAwaitingResponseId = 0,
     mAvatarIcon='Q.png',
@@ -19,12 +20,14 @@ let mAwaitingResponse = false,
     mDefaultTypeDelay = 10,
     mDisclaimerText,
     mIconDirectory= 'png/',
-    mInitialBotId='',
+    mInitialBotId, // optional default on-page bot; `undefined` = Q's active bot
+    mInitialURLParams = Object.fromEntries(new URLSearchParams(window.location.search)),
     mMissionId,
     mPageType = null,
     mPersonalAvatarIcon='dandelion-thumb.png',
     mRecognition,
     mRecognizingSpeech = false,
+    mShareId,
     mSignupType = 'newsletter',
     mIgnoreEnd = true
 /* page div variables */
@@ -48,10 +51,10 @@ let challengeError,
 /* page load */
 document.addEventListener('DOMContentLoaded', async event=>{
     /* load data */
+    const { instructions, messages, } = await mLoadStart()
     let activeShare=false,
-        activeShareId=new URLSearchParams(window.location.search).get('sid'),
+        activeShareId=mShareId,
         hideChat=false
-    let { input, messages, } = await mLoadStart(mInitialBotId)
     /* display page */
     if(mGlobals.isGuid(activeShareId)){
         activeShareId = await mGlobals.datamanager.validateShare(activeShareId) // set with instanceId as opposed to share document id
@@ -61,10 +64,10 @@ document.addEventListener('DOMContentLoaded', async event=>{
     if(mPageType==='select' || activeShare)
         hideChat = true
     mShowPage(hideChat)
-    if(messages.length)
+    if(instructions?.length)
+        mGlobals.enactInstruction(instructions)
+    if(messages?.length) // messages can display prior to share, if extant
         await mAddMessages(messages, 'agent')
-        if(input)
-            mGlobals.addChatElement(input)
     /* execute Share */
     if(activeShare)
         mShareStart(activeShareId)
@@ -247,23 +250,30 @@ async function mDisclaimer(e, dynamic=false){
     }, 10000) // show disclaimer button again after 6 seconds to allow for re-reading
 }
 /**
- * Fetches the greeting messages or start routine from the server.
+ * Fetches configuration, greeting messages or start routine from the server.
  * @private
+ * @requires mInitialURLParams
  * @requires mGlobals
- * @requires mPageType
- * @param {string} activeBotId - The active bot id (uuid) to fetch the start routine for (optional)
- * @returns {Object} - Fetch response object: { input, messages, }
+ * @returns {Object} - Fetch response object: { instructions, messages, missions, }
  */
-async function mFetchStart(activeBotId){
-    const isSignedUp = await mGlobals.datamanager.signupStatus()
-    let missions
+async function mFetchStart(){
+    /* config */
+    const { bid: urlBotId, mbr, mid, sid, type, ...configParams } = mInitialURLParams, // remaining params (aid, adaid, vld, campaign variables) go to `configure`
+        bid = urlBotId || window.initialBotId || mInitialBotId, // `||` so empty strings fall through
+        instructions = [],
+        isSignedUp = await mGlobals.datamanager.signupStatus(),
+        messages = [],
+        missions = []
+    mChallengeMemberId = mbr
+    mMissionId = mid
+    mShareId = sid
+    mPageType = type
+        ?? window.location.pathname.split('/').pop()
     if(mGlobals.isGuid(mMissionId))
-        missions = await mGlobals.datamanager.availableMissions()
+        missions.push(...(await mGlobals.datamanager.availableMissions() ?? []))
     !isSignedUp
         ? hide(signupSuccess)
         : mSignupSuccess()
-    const messages = []
-    let input // HTMLDivElement containing input element
     switch(mPageType){
         case 'challenge':
         case 'login':
@@ -277,19 +287,37 @@ async function mFetchStart(activeBotId){
             break
         }
         default: {
-            const initialResponses = (await mGlobals.datamanager.botActivate(activeBotId, true))?.responses
-                ?? await mGlobals.datamanager.greetings()
-                ?? [{
-                        agent: 'avatar',
-                        message: `Hello, I am <b>Q</b>, AI-Agent and corporate intelligence for the nonprofit member organization <b>MyLife</b>. <em>It looks like we may have encountered some error on startup, please try refreshing the page or coming back later.</em>`,
-                        type: 'error',
-                    }]
-            messages.push(...initialResponses)
+            const failsafeResponses = [{
+                agent: 'avatar',
+                message: `Hello, I am <b>Q</b>, AI-Agent and corporate intelligence for the nonprofit member organization <b>MyLife</b>. <em>It looks like we may have encountered some error on startup, please try refreshing the page or coming back later.</em>`,
+                type: 'error',
+            }]
+            const {
+                activeBot,
+                instructions: configInstructions=[],
+                missions: configMissions=[],
+                responses,
+                success,
+            } = await mGlobals.datamanager.configure({ ...configParams, ...(bid?.length && { bid, }), }, true) ?? {}
+            if(!success || !activeBot?.id){
+                messages.push(...(responses ?? failsafeResponses))
+                break
+            }
+            mGlobals.Avatar = activeBot
+            const { description, disclaimer, name, purpose, } = activeBot
+            mAvatarName = name ?? mAvatarName
+            mDisclaimerText = disclaimer ?? mDisclaimerText
+            mDefaultAltText = description ?? mDefaultAltText
+            mDefaultAltTitle = purpose ?? mDefaultAltTitle
+            instructions.push(...configInstructions)
+            messages.push(...(responses?.length ? responses : failsafeResponses))
+            missions.push(...configMissions)
             break
         }
     }
+    mMissions.push(...missions)
     return {
-        input,
+        instructions,
         messages,
         missions,
     }
@@ -317,10 +345,9 @@ function mInitializeListeners(){
  * Determines page type and loads data.
  * @private
  * @requires mGlobals
- * @param {string} activeBotId - The active bot id (uuid) to fetch the start routine for (optional)
- * @returns {Message[]} - The response Message array.
+ * @returns {Object} - Fetch response object: { instructions, messages, missions, }
  */
-async function mLoadStart(activeBotId){
+async function mLoadStart(){
     /* assign page div variables */
     disclaimerButton = document.getElementById('disclaimer')
     mainContent = mGlobals.mainContent
@@ -339,12 +366,7 @@ async function mLoadStart(activeBotId){
     /* load page */
     if(signupButton)
         signupButton.disabled = true
-    mChallengeMemberId = new URLSearchParams(window.location.search).get('mbr')
-    mMissionId = new URLSearchParams(window.location.search).get('mid')
-    mPageType = new URLSearchParams(window.location.search).get('type')
-        ?? window.location.pathname.split('/').pop()
-    const startObject = await mFetchStart(activeBotId)
-    return startObject
+    return await mFetchStart()
 }
 /**
  * Retrieves and runs the requested routine.
