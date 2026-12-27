@@ -47,7 +47,7 @@ class Bot {
 	#toolsOverride=[]
 	#type
 	constructor(botData, llm, factory){
-		const { agentInstructions=[], feedback=[], greeting=mDefaultGreeting, greetings=mDefaultGreetings, icon, id, llmProvider, llmProviders: { defaultProvider='openai', providers=[], variables=[], }={}, name, unaccessed, retirable, toolOptions={}, tools, toolsOverride=[], type=mDefaultBotType, version, ..._botData } = botData
+		const { agentInstructions=[], feedback=[], greeting=mDefaultGreeting, greetings=mDefaultGreetings, icon, id, llmProvider, llmProviders: { defaultProvider='openai', providers=[], }={}, name, unaccessed, retirable, toolOptions={}, tools, toolsOverride=[], type=mDefaultBotType, version, ..._botData } = botData
 		if(!id)
 			throw new Error('Bot cannot be created, no id present')
 		this.#factory = factory
@@ -575,7 +575,7 @@ class Bot {
 	get itemForms(){
 		return this.#factory.botItemForms(this.type)
 	}
-	get llmProvider(){ // @returns {Object} - { *model, *provider, *type, variables, version, }
+	get llmProvider(){ // @returns {Object} - { *model, *provider, *type, version, }
 		return this.#llmProvider
 	}
 	get mcpTools(){
@@ -1588,7 +1588,7 @@ async function mCallProxy(Conversation, allowSave=true, factory, card){
  * @param {string} form - Form of conversation: system-avatar, member-avatar, etc.; defaults to `system-avatar`
  * @param {string} Bot - The Bot instance
  * @param {string} conversation_id - The conversation id
- * @param {Object} llmProvider - The properties for the llm agent: { *model, *provider, *type, variables, version, }
+ * @param {Object} llmProvider - The properties for the llm agent: { *model, *provider, *type, version, }
  * @param {LLMServices} llm - The LLMServices instance
  * @param {AgentFactory} factory - Agent Factory object
  * @param {string} prompt - The prompt for the conversation (optional)
