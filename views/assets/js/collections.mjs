@@ -60,7 +60,7 @@ async function init(){
     if(Array.isArray(allowedItemTypes) && allowedItemTypes.length)
         mAvailableCollections.push(...allowedItemTypes)
     mCollectionHighlights = activeTeam()?.primaryCollectionTypes ?? []
-    mShadows = await globals.datamanager.shadows() // @stub: transition to collection-specific
+    mShadows = await globals.datamanager.shadows() // @stub: transition to bot-specific
     /* initilize data for collections */
     for(const collectionType of mAvailableCollections) // populates mCollectionItems
         await mInitializeCollectionData(collectionType, isHighlightedCollection(collectionType))
@@ -96,7 +96,7 @@ function activeIcon(){
 }
 /**
  * Gets the active item object.
- * @returns {object} - The active item object.
+ * @returns {Object} - The active item object.
  */
 function activeItem(){
     return mActiveItem ?? {}
@@ -117,7 +117,7 @@ function activeTitle(){
 }
 /**
  * Creates a new collection item from server item object data, and activates the new summary.
- * @param {object} item - The collection item data
+ * @param {Object} item - The collection item data
  * @returns {void}
  */
 function createItem(item){
@@ -162,7 +162,7 @@ async function endMemory(id, server=false){
  * Returns the collection object (includes items) for the specified collection type.
  * @requires mCollectionItems
  * @param {string} type - The collection type to find
- * @returns {object} - The collection object { associatedBots, container, id, items, type, }
+ * @returns {Object} - The collection object { associatedBots, container, id, items, type, }
  */
 function getCollection(type){
     return mCollectionItems[type]
@@ -172,7 +172,7 @@ function getCollection(type){
  * Get collection item by id.
  * @requires mCollectionItems
  * @param {Guid} id - The collection item id
- * @returns {object} - The collection item object { assistantType, container, filename, form, id, keywords, name, popup, summary, title, type, version, }
+ * @returns {Object} - The collection item object { assistantType, container, filename, form, id, keywords, name, popup, summary, title, type, version, }
  */
 function getItem(id) {
     for(const collection of Object.values(mCollectionItems)){
@@ -207,7 +207,7 @@ async function mObscureEntry(event){
     setActiveItem(itemId)
     const awaitBar = globals.await(`${ activeBot().name } is obscuring your content...`)
     globals.addChatElement(awaitBar)
-    toggleMemberInput(false)
+    toggleMemberInput(false, false)
     const popupClose = document.getElementById(`popup-close-${ itemId }`)
     if(popupClose)
         popupClose.click()
@@ -217,7 +217,7 @@ async function mObscureEntry(event){
     if(instructions?.length)
         enactInstruction(instructions, 'chat', { updateItemSummary, })
     expunge(awaitBar)
-    toggleMemberInput(true)
+    toggleMemberInput(true, false)
 }
 /**
  * Refresh designated collection from server. **note**: external calls denied option to identify collectionList parameter, ergo must always be of same type.
@@ -327,7 +327,7 @@ function updateActiveItemTitle(itemId, title){
 }
 /**
  * Update collection item.
- * @param {object} item - The collection item fields to update, requires `{ id, }`
+ * @param {Object} item - The collection item fields to update, requires `{ id, }`
  * @returns {void}
  */
 function updateItem(item){
@@ -350,7 +350,7 @@ function updateItemSummary(id, updatedSummary){
 /**
  * Sets an item's changed title in all locations.
  * @param {Guid} itemId - The collection item id
- * @param {String} title - The title to set for the item
+ * @param {string} title - The title to set for the item
  */
 function updateItemTitle(itemId, title){
     const titleSpan = document.getElementById(`collection-item-title-${ itemId }`)
@@ -389,7 +389,7 @@ async function mCollectionItemsData(type){
 /**
  * Create a functional collection item HTML div for the specified collection type.
  * @example - collectionItem: { assistantType, container, complete, emoticons, filename, form, id, keywords, lastCursorPosition, lastUpdatedContent, name, popup, shares, summary, title, type, version, }
- * @param {object} collectionItem - The collection item data object
+ * @param {Object} collectionItem - The collection item data object
  * @returns {HTMLDivElement} - The collection item
  */
 function mCreateCollectionItem(item){
@@ -491,7 +491,7 @@ function mCreateCollectionItemDelete(type, id){
 }
 /**
  * Create a popup for viewing collection item.
- * @param {object} item - The collection item object: { assistantType, container, complete, emoticons, filename, form, id, keywords, lastCursorPosition, lastUpdatedContent, name, popup, shares, summary, title, type, version, }
+ * @param {Object} item - The collection item object: { assistantType, container, complete, emoticons, filename, form, id, keywords, lastCursorPosition, lastUpdatedContent, name, popup, shares, summary, title, type, version, }
  * @returns {HTMLDivElement} - The collection popup
  */
 function mCreateCollectionItemPopup(item){
@@ -1050,7 +1050,7 @@ function mCreateShareLink(itemId, shares, summary, title, shareId, shareListInde
  * Create a share panel for a collection item where member can add, update or remove shares.
  * @param {ItemId} itemId - The collection item id
  * @param {Array} shares - The collection item current share list
- * @param {String} title - The collection item title
+ * @param {string} title - The collection item title
  */
 function mCreateSharePanel(itemId, shares, summary, title){
     /* share panel */
@@ -1133,7 +1133,7 @@ async function mEvaluate(e){
     const { id: itemId, } = this.item
     if(itemId)
         setActiveItem(itemId)
-    toggleMemberInput(false)
+    toggleMemberInput(false, false)
     const awaitBar = globals.await(`${ activeBot().name } is evaluating your summary...`)
     globals.addChatElement(awaitBar)
     const popupClose = document.getElementById(`popup-close-${ itemId }`)
@@ -1143,7 +1143,7 @@ async function mEvaluate(e){
     if(responses?.length)
         addMessages(responses, activeBot().type)
     globals.expunge(awaitBar)
-    toggleMemberInput(true)
+    toggleMemberInput(true, false)
 }
 /**
  * Initializes `mCollectionItems` with basics, including (or not) server calls to procure and populate.
@@ -1215,7 +1215,7 @@ async function mReliveStory(event){
     globals.removeDisappearingElements()
     const awaitBar = globals.await(`Reliving memory with ${ activeBot().name }...`)
     globals.addChatElement(awaitBar)
-    toggleMemberInput(false)
+    toggleMemberInput(false, false)
     unsetActiveItem()
     const { instructions, item, responses, success, } = await globals.datamanager.memoryRelive(id, memberInputContent)
     globals.expunge(awaitBar)
@@ -1266,7 +1266,7 @@ async function mReliveStory(event){
         inputSubmit.addEventListener('click', mReliveStory, { once: true })
         addInput(input)
     } else {
-        toggleMemberInput(true)
+        toggleMemberInput(true, false)
         throw new Error(`Failed to fetch memory for relive request.`)
     }
 }
@@ -1285,7 +1285,7 @@ async function mShadow(event){
     const shadow = mShadows.find(shadow=>shadow.id===shadowId)
     if(!shadow || !item)
         return
-    const { categories, id, text, type, } = shadow // type enum: [agent, member]
+    const { categories, id, text, type='member', } = shadow // type enum: [agent, member]
     switch(type){
         case 'agent': /* agent shadows go directly to server for answer */
             addMessage(text, 'member')
@@ -1344,8 +1344,8 @@ async function mShareLink(shareId, autoCopy=true){
 /**
  * Creates a screen-blocking set of share options for this item. Member can add or update this form.
  * @param {Guid} itemId - The item id
- * @param {String} summary - The item summary
- * @param {String} title - The item title
+ * @param {string} summary - The item summary
+ * @param {string} title - The item title
  * @param {Guid} shareId - The share id (optional for create, required for update)
  * @returns {void}
  */
@@ -1667,7 +1667,7 @@ function mStartDrag(event){
 /**
  * Stop reliving memory and clean up memory input.
  * @param {Guid} id - The memory id
- * @param {Boolean} server - Whether or not to execute server response, defaults to `true`
+ * @param {boolean} server - Whether or not to execute server response, defaults to `true`
  * @returns {void}
  */
 async function mStopRelivingMemory(id, server=true){
@@ -1682,7 +1682,7 @@ async function mStopRelivingMemory(id, server=true){
     }
     mRelivingMemory = null
     unsetActiveItem()
-    toggleMemberInput(true)
+    toggleMemberInput(true, false)
 }
 /**
  * Processes a document summary request.
@@ -1814,7 +1814,7 @@ function mTogglePopup(event){
  * Sets collection item content.
  * @async
  * @param {Event} event - The event object
- * @returns {Boolean} - Whether or not the content was updated
+ * @returns {boolean} - Whether or not the content was updated
  */
 async function mUpdateCollectionItem(item, summaryContent){
     const { emoticons=[], id, lastUpdatedContent, } = item

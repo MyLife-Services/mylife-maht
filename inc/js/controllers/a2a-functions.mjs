@@ -1,6 +1,5 @@
 /* imports */
 import chalk from 'chalk'
-import fs from 'fs/promises'
 import path from 'path'
 import Globals from '../globals.mjs'
 import { mcpLogin, } from './mcp-functions.mjs'
@@ -35,23 +34,8 @@ const mA2AProviders = [
     }
 ]
 const mA2ATimeout = 20000 // 20 seconds
-const mAgentCards = {},
-    mAgentCardsPath = path.join(
-        process.cwd(),
-        'inc',
-        'json-schemas',
-        'a2a',
-        'cards'
-    ),
-    mContracts = {},
-    mContractsPath = path.join(
-        process.cwd(),
-        'inc',
-        'json-schemas',
-        'a2a',
-        'contracts'
-    ),
-    mHandlers = { /* A2A handlers, represent piping between avatars and performed services/capabilities */
+const mGlobals = new Globals()
+const mHandlers = { /* A2A handlers, represent piping between avatars and performed services/capabilities */
         getMyLifeInfo: async (ctx, params)=>{
             const { avatar: Avatar, } = ctx.state
             if(!Avatar?.isMyLife)
@@ -63,7 +47,7 @@ const mAgentCards = {},
                 question += 'QUESTION: ' + params.question + '\n'
             if(!question?.length)
                 return sendError(ctx, 400, -32602, 'Invalid request: question is required', { type: 'invalid_request' })
-            const { error, responses, success, } = await Avatar.chat(question, undefined, ctx)
+            const { error, responses, success, } = await Avatar.chat(question, undefined, ctx.session)
             const parts = []
             if(success && responses?.length)
                 for(const response of responses){
@@ -110,15 +94,6 @@ const mAgentCards = {},
         mylifeLogout: "logout",
         registerForMyLifeMembership: "register",
     }
-/* load agent cards */
-try {
-    const files = await fs.readdir(mAgentCardsPath)
-    for(const file of files)
-        await addFiletoObject(mAgentCards, file, mAgentCardsPath)
-    console.log(chalk.blueBright(`Loaded A2A agent cards into memory from ${mAgentCardsPath}`))
-} catch(err) {
-    console.error(chalk.redBright(`Error loading A2A agent cards: ${err.message}`))
-}
 /* load data contracts (when available) */
 /*
 try {
@@ -134,7 +109,7 @@ try {
 async function a2aCall(ctx){
     const { a2aAgentId, } = ctx.state
     ctx.set('Content-Type', 'application/json')
-    const card = agentCard(a2aAgentId)
+    const card = mGlobals.agentCard(a2aAgentId)
     const { id, jsonrpc, method, params: { kind, messageId, metadata={}, parts, role, }, } = ctx.request.body
     /* jsonrpc validation */
     if(jsonrpc !== '2.0')
@@ -206,7 +181,7 @@ async function a2aCall(ctx){
  */
 async function a2aCard(ctx){
     const { a2aAgentId, } = ctx.state
-    const card = agentCard(a2aAgentId)
+    const card = mGlobals.agentCard(a2aAgentId)
     ctx.set('Content-Type', 'application/json')
     if(!card)
         return sendError(ctx, 404, -32601, `Agent card not found: ${ a2aAgentId }`, { type: 'not_found' })
@@ -236,7 +211,7 @@ async function a2aCard(ctx){
 /**
  * Validates and serves the A2A contract by id.
  * @param {Koa} ctx - Koa context
- * @returns {Promise<object>} - The A2A contract object
+ * @returns {Promise<Object>} - The A2A contract object
  */
 async function a2aContract(ctx){
     const { contractId, } = ctx.params
@@ -280,7 +255,7 @@ async function a2aContract(ctx){
  * @param {string|null} skillId - The ID of the skill to invoke, defaults to `chat
  * @param {string} request - The text request to send
  * @param {string} url - The URL to send the request
- * @returns {Promise<object>} - The response from the external A2A request { response, status, success, }
+ * @returns {Promise<Object>} - The response from the external A2A request { response, status, success, }
  */
 async function a2aExternalRequest(messageId, skillId='chat', request, url){
     const response = {
@@ -325,7 +300,7 @@ async function a2aExternalRequest(messageId, skillId='chat', request, url){
 }
 /**
  * Standardizes an A2A card to ensure consistent property names and structure.
- * @param {object} card - Agent data
+ * @param {Object} card - Agent data
  * @returns {object|null} - The standardized A2A card
  */
 function standardizeA2ACard(card){
@@ -379,8 +354,8 @@ function standardizeA2ACard(card){
 /**
  * Handles the A2A request for a specific agent and skill.
  * @param {Koa} ctx - Koa context
- * @param {String} agentId - The ID of the agent
- * @param {String} skillId - The ID of the skill
+ * @param {string} agentId - The ID of the agent
+ * @param {string} skillId - The ID of the skill
  * @param {Object} params - The parameters for the request
  * @returns {Promise<Parts[]>} - The A2A response parts
  */
@@ -428,8 +403,7 @@ async function addFiletoObject(obj, fileName, dir){
  * @returns {object|null} - The agent card object or null if not found
  */
 function agentCard(agentId){
-    const agentCard = mAgentCards[agentId]
-    return agentCard
+    return mGlobals.agentCard(agentId)
 }
 async function botProxy(ctx){
     const { avatar: Avatar, } = ctx.state
@@ -468,8 +442,8 @@ async function botProxyRefresh(ctx){
 /**
  * Converts MCP data to A2A data.
  * @param {Koa} ctx - Koa context
- * @param {object} mcpData - The MCP data to convert
- * @returns {object[]} - The converted A2A data
+ * @param {Object} mcpData - The MCP data to convert
+ * @returns {Object[]} - The converted A2A data
  */
 function convertMCPToA2A(ctx, mcpData){
     const { data, error, instruction, kind, preface, response, result, success, tool, } = mcpData
@@ -561,9 +535,9 @@ function convertMCPToA2A(ctx, mcpData){
  * @param {Guid|null} messageId - The id of the message, if null a new Guid will be created
  * @param {string|null} method - The method to call, defaults to `message/send`
  * @param {string|null} request - The request to pass to external agent
- * @returns {object} - The A2A JSON-RPC message object
+ * @returns {Object} - The A2A JSON-RPC message object
  */
-function createA2ARequest(id=Globals.newGuid, messageId=Globals.newGuid, method, request){
+function createA2ARequest(id=crypto.randomUUID(), messageId=crypto.randomUUID(), method, request){
     console.log('createA2ARequest', { id, messageId, method, request, })
     const action = method.split('/')?.[1]
     const context = method.split('/')[0]
@@ -592,9 +566,9 @@ function createA2ARequest(id=Globals.newGuid, messageId=Globals.newGuid, method,
 }
 /**
  * Extracts the parameters from a skill and data part.
- * @param {object} skill - The skill object
- * @param {object} dataPart - The data part object
- * @returns {object} - The extracted parameters
+ * @param {Object} skill - The skill object
+ * @param {Object} dataPart - The data part object
+ * @returns {Object} - The extracted parameters
  */
 function extractParameters(skill, dataPart){
     let params = dataPart?.parameters
@@ -684,7 +658,7 @@ function findContract(contractId){
  * Logs a history item for a specific message ID.
  * @param {Koa} ctx - The Koa context
  * @param {string} messageId - The ID of the message
- * @param {object} data - The data to log
+ * @param {Object} data - The data to log
  * @returns {void}
  */
 function historyLogItem(ctx, messageId, data){
@@ -728,7 +702,7 @@ function makeUrlAbsolute(url){
  * @param {any} content - Response from A2A agent
  * @param {Guid|null} messageId - The ID of the message
  * @param {Guid|null} id - The ID of the request
- * @returns {object} - Parsed response object { response, success, }
+ * @returns {Object} - Parsed response object { response, success, }
  */
 function parseA2AResponse(content, messageId, id){
     let parsed,
@@ -786,7 +760,7 @@ function parseA2AResponse(content, messageId, id){
 /**
  * Reduces an array of data parts into a single object.
  * @param {Array} dataArray - An array of data parts to reduce
- * @returns {object} - The reduced data object
+ * @returns {Object} - The reduced data object
  */
 function reduceDataArray(dataArray){
     const data = dataArray.reduce((acc, part)=>{
@@ -805,7 +779,7 @@ function reduceDataArray(dataArray){
  * @param {number} status - HTTP status code
  * @param {number} code - Error code
  * @param {string} message - Error message
- * @param {object} [data] - Additional error data
+ * @param {Object} [data] - Additional error data
  * @returns {void}
  */
 function sendError(ctx, status, code, message, data){

@@ -82,7 +82,7 @@ async function init(){
 /**
  * Get active bot.
  * @public
- * @returns {object} - The active bot object.
+ * @returns {Object} - The active bot object.
  */
 function activeBot(){
     return mActiveBot
@@ -94,8 +94,8 @@ function activeTeam(){
  * Get default Action population from active bot.
  * @todo - remove hardcoding
  * @public
- * @returns {object} - The active bot default Action object
- * @param {object} instructions - The action object describing how to populate { button, callback, icon, status, text, thumb, }.
+ * @returns {Object} - The active bot default Action object
+ * @param {Object} instructions - The action object describing how to populate { button, callback, icon, status, text, thumb, }.
  * @property {string} button - The button text; if false-y, no button is displayed
  * @property {function} callback - The callback function to execute on button click
  * @property {string} icon - The icon class to display
@@ -160,7 +160,7 @@ async function getActiveTeam(){
  * Get specific bot by id (first) or type.
  * @param {string} type - The bot type, optional.
  * @param {Guid} id - The bot id, optional.
- * @returns {object} - The bot object.
+ * @returns {Object} - The bot object.
  */
 function getBot(type='personal-avatar', id){
     return mBot(id ?? type)
@@ -195,7 +195,7 @@ function getBotsByForm(form){
 /**
  * Get team by name or id.
  * @param {string|Guid} identifier - The team name or id to find, defaults to `mDefaultTeam`
- * @returns {object} - The team object: { active, allowCustom, allowProxy, allowedBotTypes, allowedItemTypes, collection, defaultActiveType, defaultTypes, description, id, name, primaryCollectionTypes, title, }
+ * @returns {Object} - The team object: { active, allowCustom, allowProxy, allowedBotTypes, allowedItemTypes, collection, defaultActiveType, defaultTypes, description, id, name, primaryCollectionTypes, title, }
  */
 function getTeam(identifier){
     return mTeams.find(team=>team.name===identifier || team.id===identifier)
@@ -227,7 +227,7 @@ async function setActiveBot(botId, displayGreeting=true){
     if(initialActiveBot===mActiveBot)
         return // no change, no problem
     const { id, type, } = mActiveBot
-    const { bot_id, firstAccess, responses=[], routine: botRoutine, success=false, version, versionUpdate, } = await globals.datamanager.botActivate(id)
+    const { bot_id, firstAccess, responses=[], routine: botRoutine, success=false, version, } = await globals.datamanager.botActivate(id)
     if(!success)
         throw new Error(`Server unsuccessful at setting active bot.`)
     /* update page bot data */
@@ -235,13 +235,6 @@ async function setActiveBot(botId, displayGreeting=true){
     mActiveBot.activatedFirst = activatedFirst
     activated.push(Date.now()) // newest date is last to .pop()
     mActiveBot.activated = activated
-    mActiveBot.versionUpdate = versionUpdate
-    if(versionUpdate!==version){
-        const botVersion = document.getElementById(`${ id }-title-version`)
-            ?? document.getElementById(`${ type }-title-version`)
-        if(botVersion)
-            botVersion.classList.add('update-available')
-    }
     /* update page */
     mSpotlightBotStatus()
     if(firstAccess && botRoutine?.length)
@@ -300,7 +293,7 @@ async function updatePageBots(includeGreeting=false, dynamic=false){
  * Find bot in mBots by id.
  * @requires mBots
  * @param {string} type - The bot type or id
- * @returns {object} - The bot object
+ * @returns {Object} - The bot object
  */
 function mBot(type='avatar'){
     const heritageType = type.replace('personal-', '')
@@ -416,7 +409,7 @@ async function mBotNameChange(e){
  * Creates an options checkbox list for a bot options panel from bot option group data.
  * @private
  * @param {Guid} botId - The bot id (uuid), used as element id prefix
- * @param {object} options - The option object { id, label, options: { id, label, value, }, order, placeholder, range: { max, min, }, title, type, variable, }
+ * @param {Object} options - The option object { id, label, options: { id, label, value, }, order, placeholder, range: { max, min, }, title, type, variable, }
  * @returns {HTMLDivElement} - The options container element
  */
 function mBotOptionContainer(botId, options){
@@ -501,7 +494,7 @@ function mCloseTeamPopup(e){
 /**
  * Creates bot button for a bot buttons panel from bot button data.
  * @param {Guid} botId - The bot id (uuid)
- * @param {object} button - The button object { id, label, order, type, value, }
+ * @param {Object} button - The button object { id, label, order, type, value, }
  */
 function mCreateBotButton(botId, button){
     const { clearSystemChat=false, id, label, order, type, value } = button
@@ -576,7 +569,7 @@ function mCreateBotButtons(botId, buttons=[]){
  * @private
  * @requires mBots
  * @requires mBotIcon
- * @param {object} bot - The bot object from mBots
+ * @param {Object} bot - The bot object from mBots
  * @returns {HTMLDivElement} - The bot container element
  */
 async function mCreateBotContainer(bot){
@@ -669,7 +662,7 @@ async function mCreateBotContainer(bot){
 }
 /**
  * Creates a bot container for a proxy agent and appends it to the bot mount.
- * @param {object} proxyAgent - The proxy agent
+ * @param {Object} proxyAgent - The proxy agent
  * @returns {HTMLDivElement} - The proxy bot container element
  */
 function mCreateProxyBotContainer(proxyAgent){
@@ -1402,7 +1395,7 @@ async function mRetireChat(e){
  * Sets additional attributes on bot.
  * @private
  * @requires mActiveBot
- * @param {object} bot - The bot object
+ * @param {Object} bot - The bot object
  * @returns {void}
  */
 function mSetAttributes(bot=mActiveBot){
@@ -1414,7 +1407,7 @@ function mSetAttributes(bot=mActiveBot){
  * Sets bot container status bar based on bot, thread, and assistant population.
  * @private
  * @requires mActiveBot - active bot object, but can be undefined without error.
- * @param {object} bot - The bot object.
+ * @param {Object} bot - The bot object.
  * @returns {void}
  */
 function mSetStatusBar(bot){
@@ -1532,9 +1525,6 @@ async function mToggleBotContainers(event){
         case 'update':
         case 'upload':
             break
-        case 'version':
-            mUpdateBotVersion(id)
-            break
         default:
             break
     }
@@ -1639,7 +1629,7 @@ async function mUpdateBotContainers(){
 }
 /**
  * Updates the bot container with specifics.
- * @param {object} bot - The bot object
+ * @param {Object} bot - The bot object
  * @returns {void}
  */
 function mUpdateBotContainer(bot) {
@@ -1650,36 +1640,8 @@ function mUpdateBotContainer(bot) {
     mUpdateOptions(bot)
 }
 /**
- * Updates bot version on server.
- * @param {Guid} botId - The bot ID
- * @returns {void}
- */
-async function mUpdateBotVersion(botId){
-    const bot = mBot(botId)
-    if(!bot)
-        return
-    const { container, version, versionUpdate, } = bot
-    if(!versionUpdate>version)
-        return
-    const updater = document.getElementById(`${ container.id }-title-version`)
-    if(!updater)
-        return
-    try{
-        updater.textContent ='Updating...'
-        const { success, bot: { version: updatedVersion, }, } = await globals.datamanager.botVersion(botId)
-        if(success && updatedVersion!==version){
-            bot.version = updatedVersion
-            bot.versionUpdate = null
-        } else
-            throw new Error(`Failed to update bot version for bot ${ botId }: Failed updating version: ${ version } to ${ versionUpdate }; returned version: ${ updatedVersion }`)
-    } finally {
-        updater.classList.remove('update-available')
-        updater.textContent = mVersion(bot.version)
-    }
-}
-/**
  * Update a bot checkbox structure with specifics.
- * @param {object} bot - The bot object
+ * @param {Object} bot - The bot object
  * @returns {void}
  */
 function mUpdateOptions(bot){

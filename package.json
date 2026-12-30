@@ -1,6 +1,6 @@
 {
   "name": "mylife-maht",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Maht is a an openai model trained on MyLife corporate private and public materials to assist the Board of Directors for MyLife in governance and growth of the organization in ethical, honest, transparent and impactful ways",
   "main": "server.js",
   "type": "module",
@@ -66,7 +66,7 @@
     "koa-static": "^5.0.0",
     "marked": "^16.0.0",
     "nodemailer": "^8.0.5",
-    "openai": "^6.33.0"
+    "openai": "^7.62.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.10"

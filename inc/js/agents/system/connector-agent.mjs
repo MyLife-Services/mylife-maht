@@ -23,24 +23,28 @@ class ConnectorAgent {
         this.#nandaRegistry = mNandaRegistry
     }
     async init(nandaEmail=this.#nandaEmail, nandaPassword=this.#nandaPassword){
-        if(nandaEmail?.length && nandaPassword?.length){
-            this.#nandaEmail = nandaEmail
-            this.#nandaPassword = nandaPassword
-            const nandaRegistry = await new nandaRegistry(mNandaRegistryUrl).init(nandaEmail, nandaPassword)
-            if(nandaRegistry?.authorized)
-                this.#nandaRegistry = nandaRegistry
-        }
+		try{
+	        if(nandaEmail?.length && nandaPassword?.length){
+	            this.#nandaEmail = nandaEmail
+	            this.#nandaPassword = nandaPassword
+	            const registryClient = await new nandaRegistry(mNandaRegistryUrl).init(nandaEmail, nandaPassword)
+	            if(registryClient?.authorized)
+	                this.#nandaRegistry = registryClient
+	        }
+		} catch(err) {
+			console.error('CONNECTOR-AGENT::Init() ERROR', err)
+		}
         return this
     }
     /* public functions */
     /**
      * Create a proxy bot from external agent card URL.
-     * @param {object} botData - The bot data
-     * @property {object} auth - The authentication data, if required
+     * @param {Object} botData - The bot data
+     * @property {Object} auth - The authentication data, if required
      * @property {string} id - The teamId agent is assigned to
      * @property {string} type - only 'proxy' supported
      * @property {string} url - The external A2A *agent card* URL
-     * @returns {Promise<object>} - The created proxy bot data
+     * @returns {Promise<Object>} - The created proxy bot data
      */
     async createProxy(botData){
         const { url, } = botData
@@ -61,12 +65,12 @@ class ConnectorAgent {
     /**
      * Refresh a proxy bot's data from external agent card URL.
      * @param {string} url - The external A2A *agent card* URL
-     * @returns {Promise<object>} - The refreshed bot data
+     * @returns {Promise<Object>} - The refreshed bot data
      */
     async refreshProxy(url){
         if(!this.globals.isValidUrl(url))
             return { error: 'Invalid bot data', success: false, }
-        const botData = {}
+        const botData = { url, }
         botData.card = await this.#agentCard(url)
         this.#updateProxyByCard(botData, false) // avoid member-assigned updates; **note**: updates botData in place
         return botData
@@ -343,6 +347,10 @@ class nandaRegistry {
 }
 /* modular functions */
 /* bootstrapped functions */
-mNandaRegistry = await new nandaRegistry(mNandaRegistryUrl).init()
+try{
+	mNandaRegistry = await new nandaRegistry(mNandaRegistryUrl).init()
+} catch(err) {
+	console.error('connector-agent.mjs::bootstrap::mNandaRegistry ERROR::', err)
+}
 /* module exports */
 export default ConnectorAgent

@@ -52,12 +52,12 @@ async function challenge(ctx, memberId, memberPassphrase){
 	const { avatar: Avatar, } = ctx.state
 	const challengeSuccessful = await Avatar.challengeAccess(mid, passphrase)
 	if(challengeSuccessful){
-		const { Conversation, } = ctx.session
+		const { _sessionId: sessionId, } = ctx.session
 		ctx.session.locked = false
 		ctx.session.avatar = await Avatar.mylifeMember(mid)
 		ctx.state.avatar = ctx.session.avatar
-		if(Conversation)
-			await Avatar.deleteChat(Conversation)
+		Avatar.botAgent?.endSession(sessionId) // `Avatar` is still Q here; ends visitor conversations, no await
+			.catch(error=>console.error('challenge()::endSession error:', error.message))
 	}
 	ctx.body = !ctx.session.locked
 }
@@ -67,9 +67,18 @@ async function collections(ctx){
 	ctx.body = await avatar.collections(type)
 }
 /**
+ * Configure the system or member avatar with startup data or settings.
+ * @param {Koa} ctx - Koa Context object
+ * @returns {Object} - The result of the configuration action { instructions, missions, responses, success, }
+ */
+async function configure(ctx){
+	const { avatar: Avatar, } = ctx.state
+	ctx.body = await Avatar.configure(ctx.request.body, ctx.session)
+}
+/**
  * Given an itemId, evaluates aspects of contents of the data record.
  * @param {Koa} ctx - Koa Context object
- * @returns {object} - The evaluation ersponse
+ * @returns {Object} - The evaluation response
  */
 async function evaluate(ctx){
 	const { iid, } = ctx.params
@@ -79,7 +88,7 @@ async function evaluate(ctx){
 /**
  * Save feedback from the member.
  * @param {Koa} ctx - Koa Context object
- * @returns {Boolean} - Whether or not the feedback was saved
+ * @returns {boolean} - Whether or not the feedback was saved
  */
 async function feedback(ctx){
 	const { mid: message_id, } = ctx.params
@@ -92,7 +101,7 @@ async function feedback(ctx){
  * @public
  * @async
  * @param {Koa} ctx - Koa Context object
- * @returns {object} - Greetings response message object: { responses, success, }
+ * @returns {Object} - Greetings response message object: { responses, success, }
  */
 async function greetings(ctx){
 	const { vld: validateId, } = ctx.query
@@ -110,7 +119,7 @@ async function greetings(ctx){
  * @public
  * @async
  * @param {Koa} ctx - Koa Context object, body={ request: string|required, mbr_id, type: string, }.
- * @returns {object} - Help response message object.
+ * @returns {Object} - Help response message object.
  */
 async function help(ctx){
 	const { helpRequest, type=`general`, } = ctx.request?.body
@@ -124,7 +133,7 @@ async function help(ctx){
  * Index page for the application.
  * @public
  * @async
- * @param {object} ctx - Koa Context object
+ * @param {Object} ctx - Koa Context object
  */
 async function index(ctx){
 	if(!ctx.state?.locked ?? true)
@@ -167,7 +176,7 @@ async function members(ctx){ // members home
 /**
  * Given an itemId, obscures aspects of contents of the data record.
  * @param {Koa} ctx - Koa Context object
- * @returns {object} - The item obscured
+ * @returns {Object} - The item obscured
  */
 async function obscure(ctx){
 	const { iid, } = ctx.params
@@ -256,7 +265,7 @@ async function summarize(ctx){
 /**
  * Proxy for uploading files to the API.
  * @param {Koa} ctx - Koa Context object
- * @returns {object} - The result of the upload as `ctx.body`.
+ * @returns {Object} - The result of the upload as `ctx.body`.
  */
 async function upload(ctx){
 	const { avatar, } = ctx.state
@@ -272,6 +281,7 @@ export {
 	alerts,
 	challenge,
 	collections,
+	configure,
 	evaluate,
 	feedback,
 	greetings,

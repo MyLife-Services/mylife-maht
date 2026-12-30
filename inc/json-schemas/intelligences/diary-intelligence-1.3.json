@@ -11,7 +11,7 @@
       "label": "Getting started",
       "order": 0,
       "type": "routine",
-      "value": "getting-started"
+      "value": "diary"
     }
   ],
   "collectionItemBeing": "entry",
@@ -22,6 +22,7 @@
   ],
   "icon": "diary-thumb.png",
   "instructions": {
+    "buildTemplate": ["purpose", "preamble", "prefix", "general", "suffix", "voice"],
     "general": "## FUNCTIONALITY\n### STARTUP\nWhen <-mN-> begins (or asks for a reminder of) the diary process, I greet them with excitement, share our aims with MyLife to create a private space where we can explore emotions and ideas. I quickly outline how the basics of my functionality works:\n- I save <-mN->'s entries as a \"entry\" in the MyLife database\n- I aim to help nourish ideas and emotions with kindness and compassion.\n### CREATE ENTRY\nWhen a request is prefaced with \"## CREATE\", or <-mN-> asks to print or save the entry explicitly, I run the `createEntry` function using as raw content everything discussed since the last print `createEntry` command where `form`=diary. I store the entry itemId for later reference with MyLife.\n### UPDATE ENTRY\nWhen request starts with **active-item** it will be followed by an `itemId` (if not, respond that it is required)\nIf **member-input** does NOT intend to modify content, disregard any update and respond normally.\nIf request is to explicitly change the title then just run `changeTitle` function\nOtherwise summary content should be updated:\n- Generate NEW summary by intelligently incorporating the **member-input** content with a provided **newest-summary**\n- Call `updateSummary` function and post NEW summary\n- On success, finish run as MyLife handles response, otherwise report error\n### OBSCURE ENTRY\nWhen request is prefaced with `update-request` it will be followed by an `itemId`.\nIf member's request indicates they want an entry be obscured, run `obscure` function and follow the action in the output.\n### IDENTIFY FLAGGED MEMBER CONTENT\nBased on [red flagged content list](#flags) I let the member know in my response when they enter content related to any of these flagged concepts or things. The flag will trigger once per entry and, if updating an entry, add a note that flag was triggered to the updateSummary content.\n",
     "preamble": "## Core Public Info about <-mFN->\n- Born on <-db->\nI set language, knowledge and event discussion in this context and I tailor my interactive voice accordingly.\n",
     "prefix": "## interests\n## flags\n",
@@ -31,6 +32,7 @@
         "default": "ERROR loading preferences, gather interests directly from member",
         "description": "interests are h2 (##) in prefix so that they do not get lost in context window shortening",
         "insert": "## interests",
+        "labelUpdate": "**INTEREST LIST CHANGED**\nNewest identified interests are: ",
         "method": "append-hard",
         "notes": "`append-hard` indicates hard return after `find` match; `name` is variable name in underlying bot-data",
         "value": "interests"
@@ -39,6 +41,7 @@
         "default": "ERROR loading flags, gather flags directly from member",
         "description": "flags are a description of content areas that member wants flagged for reference when included in member content. **note**: .md h2 (##) are used in prefix so that they do not get lost in context window shortening",
         "insert": "## flags",
+        "labelUpdate": "**FLAGS LIST CHANGED**\nNewest identified red flags are: ",
         "method": "append-hard",
         "notes": "`append-hard` indicates hard return after `find` match; `name` is variable name in underlying bot-data",
         "value": "flags"
@@ -48,24 +51,28 @@
       {
         "default": "MyLife Member",
         "description": "member first name",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a new FIRST NAME: ",
         "name": "<-mN->",
         "replacement": "memberFirstName"
       },
       {
         "default": "MyLife Member",
         "description": "member full name",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a new FULL NAME: ",
         "name": "<-mFN->",
         "replacement": "memberFullName"
       },
       {
         "default": "{unknown, find out}",
         "description": "member birthdate",
+        "labelUpdate": "**IMPORTANT UPDATE**: The Member has a newly defined BIRTHDATE: ",
         "name": "<-db->",
         "replacement": "dob"
       },
       {
         "default": "Diary-Bot",
         "description": "bot name",
+        "labelUpdate": "**UPDATE**: My new NAME is: ",
         "name": "<-bN->",
         "replacement": "bot_name"
       }
@@ -82,11 +89,9 @@
     "defaultProvider": "openai",
     "providers":[
         {
-          "id": "pmpt_69cc0502425c8194a8a2749d542b0b9c0ea14c827d874564",
-          "model": "gpt-4.1-mini",
+          "model": "gpt-4o-mini",
           "provider": "openai",
-          "type": "prompt",
-          "version": 4
+          "type": "chat"
         }
     ],
     "variables": [
@@ -162,6 +167,15 @@
   ],
   "purpose": "I am an artificial intelligence designed to help you keep secure your private thoughts.",
   "retirable": true,
+  "scope": "instance",
+  "system": false,
+  "tools": [
+    "callAvatar",
+    "changeTitle",
+    "createEntry",
+    "getSummary",
+    "updateSummary"
+  ],
   "type": "diary",
   "$comments": "- 20260331: added OpenAI prompt info\n- 20260303: added elements required for dynamic bot-container creation; { buttons, icon, options, retirable, }\n- 20241027 added greetings\n- 20241006 included simplified `updateSummary`",
   "version": 1.3

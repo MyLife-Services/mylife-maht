@@ -1,10 +1,140 @@
 /* imports */
 import { EventEmitter } from 'events'
+import { Marked } from 'marked'
 /* module constants */
 const mBeing = `story`,
     mShareGratitude = `Thank you for letting us share this narrative with you! I hope you enjoyed it as much as I did.`,
     mShareScopes = ['group', 'members', 'private', 'public'],
     mVersion = 1.00
+class Campaign extends EventEmitter {
+    #activate = false
+    #being = 'campaign-instance'
+    #campaign
+    #closed
+    #connect = false
+    #factory
+    #id
+    #name
+    #container = process.env.MYLIFE_DB_CONTAINER_NAME_CAMPAIGNS
+    #partitionKey = 'campaign_id'
+    #partitionKeyValue
+    #platform
+    #reports = []
+    #sessionId
+    #variables
+    constructor(factory, sessionId){
+        super()
+        this.#factory = factory
+        this.#id = factory.newGuid
+        this.#sessionId = sessionId
+    }
+    /* public functions */
+    /**
+     * Called by `mFunction_campaignInitialize` in `tools.mjs` to initialize the campaign instance for the campaign tool function. This is where any campaign-specific initialization logic would go, such as setting up the initial state of the campaign, creating any necessary datacore entries, etc.
+     * @param {string} aid - The campaign id (aid) to initialize
+     * @param {string} adaid - The campaign ad id (adaid) to initialize
+     * @returns {Promise<Campaign>} - The initialized campaign instance
+     */
+    async init(aid, adaid){
+        this.#name = `campaign-instance_${ aid }_${ adaid }_${ this.mbr_id }`
+        this.#partitionKeyValue = aid
+        const { platforms, ...campaign } = await this.#factory.campaign(aid) ?? {}
+        this.#campaign = campaign
+        this.#closed = false
+        this.#platform = platforms?.[adaid]
+        this.#variables = {
+            ...this.#campaign?.variables,
+            ...this.#platform?.variables,
+        }
+        await this.#factory.campaignInstanceCreate(this) // save imprint
+        return this
+    }
+    async campaignActivate(report){
+        if(this.#closed)
+            return
+        this.#reports.push(report)
+        this.#activate = true
+        await this.save()
+    }
+    async campaignClose(report){
+        if(this.#closed)
+            return
+        this.#closed = true
+        this.#reports.push(report)
+        this.save() // no await
+    }
+    async campaignConnect(report){
+        if(this.#closed)
+            return
+        this.#reports.push(report)
+        this.#connect = true
+        await this.save()
+    }
+    async campaignInitialize(report){
+        if(this.#closed)
+            return
+        if(!this.#reports.length)
+            this.#reports.push(report)
+        await this.save()
+    }
+    async save(){
+        await this.#factory.campaignInstanceSave(this)
+    }
+    /* getters/setters */
+    get being(){
+        return this.#being
+    }
+    get campaign(){
+        return this.#campaign
+    }
+    get campaign_id(){
+        return this.#campaign.campaign_id
+    }
+    get closed(){
+        return this.#closed
+    }
+    get core(){
+        const obj = {
+            aid: this.#partitionKeyValue,
+            adaid: this.platform?.id,
+            being: this.being,
+            campaign: this.campaign,
+            campaign_id: this.campaign_id,
+            cid: this.id,
+            id: this.id,
+            name: this.#name,
+            platform: this.platform,
+            reports: this.reports,
+            variables: this.variables,
+        }
+        return obj
+    }
+    get id(){
+        return this.#id
+    }
+    get mbr_id(){
+        return this.#factory.mbr_id
+    }
+    get newGuid(){
+        return this.#factory.newGuid
+    }
+    get platform(){
+        return this.#platform
+    }
+    get reports(){
+        return this.#reports
+    }
+    get sessionId(){
+        return this.#sessionId
+    }
+    set sessionId(sid){
+        if(typeof sid === 'string' && sid.length && sid !== this.#sessionId) // KOA ctx.sessionId token
+            this.#sessionId = sid
+    }
+    get variables(){
+        return this.#variables
+    }
+}
 /**
  * @class - Consent
  * @extends EventEmitter
@@ -24,7 +154,7 @@ class Consent extends EventEmitter {
 class Conversation extends EventEmitter {
     #activeExchangeId
     #being='chat'
-    #bot_id
+    #Bot
     #exchanges = new Set() //  utilized for tracking exchanges related to conversation
     #factory
     #form
@@ -33,10 +163,12 @@ class Conversation extends EventEmitter {
     #mbr_id
     #messages = []
     #saved = false
+    #savedMessages = new WeakSet()
+    #saving = Promise.resolve()
     #thread
     #threads = new Set()
     #type
-    constructor(obj, factory, botId, llmProvider, thread){
+    constructor(obj, factory, Bot, llmProvider, thread){
         if(!factory || !llmProvider)
             throw new Error('Factory and LLM properties required')
         super()
@@ -49,13 +181,11 @@ class Conversation extends EventEmitter {
         } = obj
         this.#factory = factory
         this.#thread = thread
-        this.#bot_id = botId
+        this.#Bot = Bot
         this.#form = form
-        this.#id = id
-            ?? this.#factory.newGuid
+        this.#id = id ?? this.#factory.newGuid
         this.#llmProvider = llmProvider
-        this.#mbr_id = mbr_id
-            ?? this.#factory.mbr_id
+        this.#mbr_id = mbr_id ?? this.#factory.mbr_id
         this.name = `conversation_${ this.#mbr_id }_${ this.#id }`
         this.#type = type
         Object.assign(this, _obj)
@@ -71,11 +201,11 @@ class Conversation extends EventEmitter {
         const { id, } = message
         if(this.#messages.find(message=>message.id===id))
             return this.messages
-        if(!(message instanceof this.#factory.message)){
+        if(!(message instanceof Message)){
             if(typeof message!=='object')
                 message = { content: message, }
             message.exchangeId = this.exchangeId
-            message = new (this.#factory.message)(message)
+            message = new Message(message, this.Bot, this.type)
         }
         this.#messages = [message, ...this.messages]
         return this.messages
@@ -87,7 +217,7 @@ class Conversation extends EventEmitter {
      * @returns {Object[]} - The updated messages array
      */
     addMessages(messages){
-        messages.forEach(message => this.addMessage(message))
+        messages.forEach(message =>this.addMessage(message))
         return this.messages
     }
     /**
@@ -97,17 +227,6 @@ class Conversation extends EventEmitter {
      */
     addThread(conversation_id){
         this.#threads.add(conversation_id)
-    }
-    conversation(){
-        return {
-            bot_id: this.bot_id,
-            id: this.#id,
-            form: this.form,
-            mbr_id: this.mbr_id,
-            name: this.name,
-            thread: this.thread,
-            type: this.type,
-        }
     }
     /**
      * Starts an exchange within the conversation by exchange id, or defaults to new guid
@@ -133,6 +252,7 @@ class Conversation extends EventEmitter {
     /**
      * Get the messages for the conversation.
      * @public
+     * @param {boolean} condensed - Whether or not to return a condensed version of the messages, defaults to `true` which will prune messages for frontend consumption
      * @param {boolean} agentOnly - Whether or not to get only agent messages
      * @param {boolean} currentExchangeOnly - Whether or not to get only messages from the current exchange; defaults to `false` will return all exchanges
      * @param {string} conversation_id - The conversation id to get messages for (optional)
@@ -140,8 +260,9 @@ class Conversation extends EventEmitter {
      * @param {boolean} chronological - Whether or not to return messages in chronological order, defaults to `true`, oldest first
      * @returns {Message[]} - The messages array
      */
-    getMessages(agentOnly=true, currentExchangeOnly=false, conversation_id, exchangeId, chronological=true){
+    getMessages(condensed=false, agentOnly=true, currentExchangeOnly=true, conversation_id, exchangeId, chronological=true, processingStartTime=Date.now()){
         let messages = this.messages
+        const trace = new Error().stack
         if(agentOnly)
             messages = messages.filter(message=>['member', 'user'].indexOf(message.role) < 0)
         if(currentExchangeOnly)
@@ -155,6 +276,8 @@ class Conversation extends EventEmitter {
             messages = messages.filter(message=>message.exchangeId===exchangeId)
         if(chronological)
             messages = messages.sort((a, b) => a.created_at - b.created_at)
+        if(condensed)
+            messages = messages.map(message=>message.message)
         return messages
     }
     /**
@@ -167,7 +290,7 @@ class Conversation extends EventEmitter {
     }
     /**
      * Sets the thread instance for the conversation.
-     * @param {object} thread - The thread instance
+     * @param {Object} thread - The thread instance
      * @returns {void}
      */
     setThread(thread){
@@ -183,25 +306,77 @@ class Conversation extends EventEmitter {
      * @returns {void}
      */
     async save(){
-        this.#saved = await mSaveConversation(this, this.#factory)
+        // queued because callers do not await; overlapping saves would send the same messages twice
+        this.#saving = this.#saving
+            .catch(_=>{})
+            .then(async _=>{
+                const unsaved = this.messages.filter(message=>!this.#savedMessages.has(message))
+                if(this.#saved && !unsaved.length)
+                    return
+                if(await mSaveConversation(this, unsaved, this.#factory)){
+                    unsaved.forEach(message=>this.#savedMessages.add(message))
+                    this.#saved = true
+                }
+            })
+        return this.#saving
     }
     /* public getters/setters */
     get being(){
         return this.#being
     }
     get bot_id(){
-        return this.#bot_id
-    }
-    set bot_id(botId){
-        if(!this.#factory.globals.isValidGuid(botId))
-            throw new Error(`Invalid bot id: ${ botId }`)
-        this.#bot_id = botId
+        return this.#Bot.id
     }
     get botId(){
         return this.bot_id
     }
-    set botId(botId){
-        this.bot_id = botId
+    get Bot(){
+        return this.#Bot
+    }
+    set Bot(Bot){
+        this.#Bot = Bot
+    }
+    get conversationCore(){
+        return {
+            bot_id: this.bot_id,
+            form: this.form,
+            id: this.#id,
+            mbr_id: this.mbr_id,
+            name: this.name,
+            thread: this.thread,
+            type: this.type,
+        }
+    }
+    get conversation(){
+        return {
+            ...this.conversationCore,
+            exchanges: [...this.#exchanges],
+            exchangeId: this.exchangeId,
+            isSaved: this.isSaved,
+            llmProvider: this.llmProvider,
+            messages: this.messages,
+        }
+    }
+    get conversationCore(){
+        return {
+            bot_id: this.bot_id,
+            form: this.form,
+            id: this.#id,
+            mbr_id: this.mbr_id,
+            name: this.name,
+            thread: this.thread,
+            type: this.type,
+        }
+    }
+    get conversation(){
+        return {
+            ...this.conversationCore,
+            exchanges: [...this.#exchanges],
+            exchangeId: this.exchangeId,
+            isSaved: this.isSaved,
+            llmProvider: this.llmProvider,
+            messages: this.messages,
+        }
     }
     get exchangeId(){
         return this.#activeExchangeId
@@ -252,21 +427,24 @@ class Conversation extends EventEmitter {
 /**
  * Message class
  * @class
- * @param {object} obj - The object to construct the message from
+ * @param {Object} obj - The object to construct the message from
  */
 class Message extends EventEmitter {
     #being='message'
+    #Bot
     #content
     #role
-    constructor(obj){
+    #type
+    constructor(obj, Bot, type='chat'){
         super()
-        const { content, message, role='system', ..._obj } = obj
-        _obj.created_at = _obj.created_at
-            ?? Date.now()
-        Object.assign(this, _obj)
+        const { content, message, role='system', type: discardType, ..._obj } = obj
+        this.#Bot = Bot
+        this.#role = role
+        this.#type = type
         try{
-            this.#role = role
-            this.#content = mAssignContent(content ?? message ?? obj)
+            _obj.created_at ??= Date.now()
+            Object.assign(this, _obj)
+            this.#content = mAssignContent(content ?? message ?? obj) ?? ''
         } catch(e){
             this.#content = ''
         }
@@ -274,6 +452,9 @@ class Message extends EventEmitter {
     /* getters/setters */
     get being(){
         return this.#being
+    }
+    get Bot(){
+        return this.#Bot
     }
     get content(){
         return this.#content
@@ -284,23 +465,27 @@ class Message extends EventEmitter {
         } catch(e){}
     }
     get message(){
-        return this
+        return mPruneMessage(this, this.#type, this.Bot.id, this.Bot.type)
+    }
+    /**
+     * Get the message in micro format for storage.
+     * @returns {Object} - The message in micro format
+     */
+    get messageCore(){
+        return {
+            content: this.content,
+            created_at: this.created_at ?? Date.now(),
+            exchangeId: this.exchangeId,
+            id: this.id,
+            response_id: this.response_id,
+            role: this.role,
+        }
     }
     get role(){
         return this.#role
     }
-    /**
-     * Get the message in micro format for storage.
-     * @returns {object} - The message in micro format
-     */
-    get micro(){
-        return {
-            content: this.content,
-            created_at: this.created_at
-                ?? Date.now(),
-            id: this.id,
-            role: this.role,
-        }
+    get type(){
+        return this.#type
     }
 }
 /**
@@ -341,7 +526,6 @@ class Item extends EventEmitter {
     #id
     #immutableFields=['availableTypes', 'being', 'complete', 'id', 'item', 'itemCore', 'mbr_id', 'name', 'type', 'unsavedDuration', 'version'] // **note**: Avatar.populateObject() will prevent overwriting functions
     #lastSaved
-    #llmServices
     #mbr_id
     #name
     #summary
@@ -349,20 +533,18 @@ class Item extends EventEmitter {
     #version
     /**
      * @constructor
-     * @param {object} item - Data object (optional)
+     * @param {Object} item - Data object (optional)
      * @param {Avatar} avatar - The Member Avatar instance
-     * @param {LLMServices} llmServices - The LLM services object
      */
-    constructor(item, avatar, llmServices){
-        if(!avatar || !llmServices)
-            throw new Error('Avatar and LLM services required')
+    constructor(item, avatar){
+        if(!avatar)
+            throw new Error('Avatar required')
         if(avatar.isMyLife)
             throw new Error('MyLife cannot create stories')
         if(!item?.summary?.length)
             throw new Error('Item requires a summary')
         super()
         this.#avatar = avatar
-        this.#llmServices = llmServices
         item = this.#avatar.sanitize(item)
         const {
             assistantType,
@@ -420,8 +602,8 @@ class Item extends EventEmitter {
     }
     /**
      * Update the item with valid new data.
-     * @param {object} data - Data object to update instance
-     * @param {Boolean} save - Save the item after update, default: `true`
+     * @param {Object} data - Data object to update instance
+     * @param {boolean} save - Save the item after update, default: `true`
      * @returns {Promise<void>}
      */
     async update(data, save=true){
@@ -527,33 +709,33 @@ class Item extends EventEmitter {
 }
 class Action extends Item {
     #availableForms=['environmental', 'personal', 'political', 'relational', 'social', 'other']
-    constructor(item, avatar, llmServices){
+    constructor(item, avatar){
         item.being = 'action'
         item.type = 'action'
-        super(item, avatar, llmServices)
+        super(item, avatar)
     }
 }
 class Entry extends Item {
-    constructor(item, avatar, llmServices){
+    constructor(item, avatar){
         item.being = 'story'
         item.type = 'entry'
-        super(item, avatar, llmServices)
+        super(item, avatar)
     }
 }
 class Memory extends Item {
-    constructor(item, avatar, llmServices){
+    constructor(item, avatar){
         item.being = 'story'
         item.type = 'memory'
-        super(item, avatar, llmServices)
+        super(item, avatar)
     }
 }
 class Stance extends Item {
     #availableTypes=['issue', 'personal', 'relational', 'value', 'other']
     /* unique fields: #backgrounds, #conviction, #emotional_intensity */
-    constructor(item, avatar, llmServices){
+    constructor(item, avatar){
         item.being = 'stance'
         item.type ??= 'personal'
-        super(item, avatar, llmServices)
+        super(item, avatar)
     }
     /* public functions */
     allowedType(type){
@@ -562,15 +744,15 @@ class Stance extends Item {
 }
 class Issue extends Stance {
     /* unique fields: #geography, #issue, #values */
-    constructor(item, avatar, llmServices){
+    constructor(item, avatar){
         item.type = 'issue'
-        super(item, avatar, llmServices)
+        super(item, avatar)
     }
 }
 class Value extends Stance {
-    constructor(item, avatar, llmServices){
+    constructor(item, avatar){
         item.type = 'value'
-        super(item, avatar, llmServices)
+        super(item, avatar)
     }
 }
 /* Share classes */
@@ -609,7 +791,7 @@ class Share extends EventEmitter {
     #voice
     /**
      * @constructor
-     * @param {object} share - The Share data core object
+     * @param {Object} share - The Share data core object
      * @returns {Share}
      */
     constructor(share){
@@ -641,7 +823,7 @@ class Share extends EventEmitter {
     /* public functions */
     /**
      * Initialize the share with the filled Share instance. This is the sanitized version of the Item.
-     * @param {object} shareData - The secondary share data
+     * @param {Object} shareData - The secondary share data
      * @returns {Promise<Share>}
      */
     init(shareData){
@@ -659,7 +841,7 @@ class Share extends EventEmitter {
     }
     /**
      * Accept the warnings for the share.
-     * @param {Boolean} acceptance - Acceptance of warnings
+     * @param {boolean} acceptance - Acceptance of warnings
      * @returns {void}
      */
     acceptWarnings(){
@@ -668,7 +850,7 @@ class Share extends EventEmitter {
     }
     /**
      * Add a variable to the share.
-     * @param {object} obj - Key/Value pair of variables to add to the share
+     * @param {Object} obj - Key/Value pair of variables to add to the share
      * @returns {void}
      */
     addVariable(obj){
@@ -682,8 +864,8 @@ class Share extends EventEmitter {
     }
     /**
      * Validate guess of Member name based on the input.
-     * @param {String} input - The input to validate against the Member name
-     * @returns {Boolean}
+     * @param {string} input - The input to validate against the Member name
+     * @returns {boolean}
      */
     guessMember(input){
         this.#guesses++
@@ -717,7 +899,7 @@ class Share extends EventEmitter {
     }
     /**
      * Save the Conversation to the member's datacore.
-     * @param {object} data - Data object describing fields to be saved (optional), defaults to allowable fields
+     * @param {Object} data - Data object describing fields to be saved (optional), defaults to allowable fields
      * @returns {Promise<void>}
      */
     async save(){
@@ -741,8 +923,8 @@ class Share extends EventEmitter {
     }
     /**
      * Update the share with valid new data.
-     * @param {object} data - Data object to update instance
-     * @param {Boolean} save - Save the share after update, default: `true`
+     * @param {Object} data - Data object to update instance
+     * @param {boolean} save - Save the share after update, default: `true`
      * @returns {Promise<void>}
      */
     async update(data, save=true){
@@ -866,6 +1048,65 @@ class Share extends EventEmitter {
             return this.#acceptWarnings
     }
 }
+/* export functions */
+/**
+ * Instantiates a new item and returns the item object.
+ * @param {Object} item - The item data
+ * @param {Avatar} Avatar - The Avatar instance
+ * @returns {Item} - The item object (or any extender class: Action, Entry, Issue, Memory, Stance, Value)
+ */
+function createItem(item, Avatar){
+    let Item
+    const {
+        assistantType,
+        content,
+        form,
+        id=Avatar.newGuid,
+        summary=content,
+        title='New Item',
+        type='memory',
+    } = item
+    item = {
+        ...item,
+        ...{ // validated fields
+            assistantType,
+            summary,
+            title,
+            type,
+        },
+        ...{ // forced fields
+            id,
+            mbr_id: Avatar.mbr_id,
+            name: `${ type }_${ form }_${ title.substring(0,64) }_${ Avatar.mbr_id }`,
+        }
+    }
+    try {
+        switch(type.toLowerCase()){
+            case 'action':
+                Item = new Action(item, Avatar)
+                break
+            case 'entry':
+                Item = new Entry(item, Avatar)
+                break
+            case 'issue':
+                Item = new Issue(item, Avatar)
+                break
+            case 'stance':
+                Item = new Stance(item, Avatar)
+                break
+            case 'value':
+                Item = new Value(item, Avatar)
+                break
+            case 'memory':
+            default:
+                Item = new Memory(item, Avatar)
+                break
+        }
+    } catch(error){
+        console.log('createItem()::error', error)
+    }
+    return Item
+}
 /* module functions */
 /**
  * Assigns content (from _message.message) to message object.
@@ -916,12 +1157,51 @@ function mAssignContent(obj){
     }
 }
 /**
- * Consumes a conversation object and uses supplied factory to (create/)save it to MyLife CosmosDB. Each session conversation is saved as a separate document, and a given thread may span many conversations, so cross-checking by thread_id will be required when rounding up and consolidating summaries for older coversations.
- * @param {AgentFactory} factory - Factory instance
- * @param {Conversation} Conversation - Conversation instance
- * @returns {Promise<void>}
+ * Returns frontend-ready Message object after logic mutation.
+ * @module
+ * @private
+ * @param {string} message - The text of LLM message; can parse array of messages from openAI
+ * @param {string} type - The type of message, defaults to chat
+ * @param {Guid} activeBotId - The Active Bot id property
+ * @param {string} activeBotType - The Active Bot type property, defaults to 'server'
+ * @param {number} processStartTime - The time the process started, defaults to function call
+ * @returns {Object} - The pruned message object
  */
-async function mSaveConversation(Conversation, factory){
+function mPruneMessage(message, type='chat', activeBotId, activeBotType='server', processStartTime=Date.now()){
+    /* parse message */
+    let content=''
+    const { content: messageContent=message, } = message
+    const rLines = /\n{2,}/g
+    const rSource = /【.*?\】/gs
+    content = Array.isArray(messageContent)
+        ? messageContent.reduce((acc, item) => {
+            if (item?.type==='text' && item?.text?.value){
+                acc += item.text.value + '\n'
+            }
+            return acc
+        }, '')
+        : messageContent
+    content = content // .replace(rLines, '\n')
+        .replace(rSource, '') // remove OpenAI LLM "source" references
+    message = new Marked().parse(content)
+    const messageResponse = {
+        activeBotId,
+        agent: activeBotType,
+        message,
+        response_time: Date.now()-processStartTime,
+        type,
+    }
+    return messageResponse
+}
+
+/**
+ * Consumes a conversation object and uses supplied factory to (create/)save it to MyLife CosmosDB. Each session conversation is saved as a separate document, and a given thread may span many conversations, so cross-checking by thread_id will be required when rounding up and consolidating summaries for older coversations.
+ * @param {Conversation} Conversation - Conversation instance
+ * @param {Message[]} unsavedMessages - Messages not yet stored
+ * @param {AgentFactory} factory - Factory instance
+ * @returns {Promise<boolean>} - `true` if the write succeeded
+ */
+async function mSaveConversation(Conversation, unsavedMessages, factory){
     const {
         being,
         bot_id,
@@ -934,9 +1214,10 @@ async function mSaveConversation(Conversation, factory){
         thread,
         type,
     } = Conversation
-    let messages = Conversation.getMessages(false, true)
-    messages = messages
-        .map(_msg=>_msg.micro)
+    const messages = unsavedMessages
+        .map(message=>message.messageCore)
+        .reverse() // held newest-first; stored oldest-first
+        .sort((a, b)=>a.created_at-b.created_at)
     if(!isSaved){
         const _newConversation = {
             being,
@@ -957,13 +1238,13 @@ async function mSaveConversation(Conversation, factory){
         id,
         { mbr_id, messages, }
     )
-    return !!updatedConversation
+    return !!updatedConversation?.id
 }
 /**
  * Validate a guess against a Member name.
- * @param {String} memberName - The Member name to validate
- * @param {String} input - The input to validate against Member name
- * @returns {Boolean}
+ * @param {string} memberName - The Member name to validate
+ * @param {string} input - The input to validate against Member name
+ * @returns {boolean}
  */
 function mValidateGuess(memberName, input){
     const nameWords = memberName.trim().toLowerCase().split(/\s+/)
@@ -977,7 +1258,9 @@ function mValidateGuess(memberName, input){
 }
 /* exports */
 export {
+    createItem,
     Action,
+    Campaign,
     Conversation,
     Entry,
     Issue,

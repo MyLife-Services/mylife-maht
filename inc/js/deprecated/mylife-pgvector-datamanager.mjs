@@ -75,7 +75,7 @@ response object:
 			results: [
 				id: '{id}',
 				text: '{content}',
-				metadata: {object}
+				metadata: {Object}
 				score: {-float-score}
 			]
 		}

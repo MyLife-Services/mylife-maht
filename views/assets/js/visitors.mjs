@@ -6,17 +6,28 @@ const mGlobals = new Globals()
 const hide = mGlobals.hide
 const retract = mGlobals.retract
 const show = mGlobals.show
-window.about = about
-window.privacyPolicy = privacyPolicy
 /* variables */
-let mChallengeMemberId,
+const mMissions = []
+let mAwaitingResponse = false,
+    mAwaitingResponseId = 0,
+    mAvatarIcon='Q.png',
+    mAvatarName='Q',
+    mChallengeMemberId,
     mChatBubbleCount = 0,
+    mDefaultAltText = 'This is an artificial intelligence, developed by the nonprofit member organization, MyLife, to represent the organization, its misstion, aims and technology.',
+    mDefaultAltTitle = 'I am <b>Q</b>, an Assistive Intelligence designed by the nonprofit humanist organization <b>MyLife</b> to help you navigate our services and understand our mission.',
     mDefaultPauseDelay = 5, // in seconds
     mDefaultTypeDelay = 10,
+    mDisclaimerText,
+    mIconDirectory= 'png/',
+    mInitialBotId, // optional default on-page bot; `undefined` = Q's active bot
+    mInitialURLParams = Object.fromEntries(new URLSearchParams(window.location.search)),
     mMissionId,
     mPageType = null,
+    mPersonalAvatarIcon='dandelion-thumb.png',
     mRecognition,
     mRecognizingSpeech = false,
+    mShareId,
     mSignupType = 'newsletter',
     mIgnoreEnd = true
 /* page div variables */
@@ -24,6 +35,7 @@ let challengeError,
     challengeInput,
     challengeInputText,
     challengeSubmit,
+    disclaimerButton,
     loginSelect,
     mainContent,
     navigation,
@@ -39,10 +51,10 @@ let challengeError,
 /* page load */
 document.addEventListener('DOMContentLoaded', async event=>{
     /* load data */
+    const { instructions, messages, } = await mLoadStart()
     let activeShare=false,
-        activeShareId=new URLSearchParams(window.location.search).get('sid'),
+        activeShareId=mShareId,
         hideChat=false
-    let { input, messages, } = await mLoadStart()
     /* display page */
     if(mGlobals.isGuid(activeShareId)){
         activeShareId = await mGlobals.datamanager.validateShare(activeShareId) // set with instanceId as opposed to share document id
@@ -52,14 +64,14 @@ document.addEventListener('DOMContentLoaded', async event=>{
     if(mPageType==='select' || activeShare)
         hideChat = true
     mShowPage(hideChat)
-    if(messages.length)
-        mAddMessages(messages, 'agent')
-        if(input)
-            mGlobals.addChatElement(input)
+    if(instructions?.length)
+        mGlobals.enactInstruction(instructions)
+    if(messages?.length) // messages can display prior to share, if extant
+        await mAddMessages(messages, 'agent')
     /* execute Share */
     if(activeShare)
         mShareStart(activeShareId)
-})
+}, { once: true })
 /* public functions */
 function about(){
     mRoutine('about')
@@ -71,11 +83,11 @@ function privacyPolicy(){
 /**
  * Adds a message to the chat column.
  * @private
- * @param {String} message - The message to add to the chat column
- * @param {String} role - The role of the originator of the message
+ * @param {string} message - The message to add to the chat column
+ * @param {string} role - The role of the originator of the message
  * @param {Number} typeDelay - The delay between typing each character
  * @param {Function} callback - The callback function to execute after the message is added
- * @returns {HTMLElement} - The chat message element
+ * @returns {Promise<HTMLElement>} - The chat message element
  */
 async function mAddMessage(message, role='agent', typeDelay=mDefaultTypeDelay, callback){
     const isSynthetic = !['chat', 'guest', 'member', 'user', 'visitor'].includes(role)
@@ -95,18 +107,18 @@ async function mAddMessage(message, role='agent', typeDelay=mDefaultTypeDelay, c
         case 'share':
         case 'system':
         case 'warning':
-            messageThumb.src = 'png/Q.png'
-            messageThumb.alt = `Q, MyLife's Corporate Intelligence`
-            messageThumb.title = `Hi, I'm Q, MyLife's Corporate Synthetic Intelligence. I am designed to help you better understand MyLife's organization, membership, services and vision.`        
+            messageThumb.src = mIconDirectory + mAvatarIcon
+            messageThumb.alt = mDefaultAltText
+            messageThumb.title = mDefaultAltTitle
             break
         case 'agent':
-            messageThumb.src = 'png/Q-alt.png'
-            messageThumb.alt = `Q, MyLife's Corporate Intelligence`
-            messageThumb.title = `Hi, I'm Q, MyLife's Corporate Synthetic Intelligence. I am designed to help you better understand MyLife's organization, membership, services and vision.`        
+            messageThumb.src = mIconDirectory + mAvatarIcon
+            messageThumb.alt = mDefaultAltText
+            messageThumb.title = mDefaultAltTitle     
             break
         default:
             messageThumb.classList.add('chat-message-thumb-small')
-            messageThumb.src = 'png/personal-avatar-thumb.png'
+            messageThumb.src = mIconDirectory + mPersonalAvatarIcon
             messageThumb.alt = `Default Individual Avatar`
             messageThumb.title = `I represent the individual speaking or typing.`
             break
@@ -123,23 +135,25 @@ async function mAddMessage(message, role='agent', typeDelay=mDefaultTypeDelay, c
     mGlobals.addChatElement(chatMessage)
     if(!message.startsWith('<section>')) // fixes issues with inline flex blocks; ex. <b>...</b>
         message = `<section>${message}</section>`
-    mTypeMessage(chatBubble, message, typeDelay, callback)
+    await mTypeMessage(chatBubble, message, typeDelay, callback)
     return chatMessage
 }
 /**
  * Adds multiple messages to the chat column.
  * @private
  * @param {Message[]} messages - The messages to add to the chat column
- * @param {String} role - The role of the originator of the message
+ * @param {string} role - The role of the originator of the message
  * @param {Number} typeDelay - The delay between typing each character
  * @param {Number} pause - The delay between each message
- * @returns {HTMLElement} - The chat message element
+ * @returns {Promise<HTMLElement[]>} - The chat message elements
  */
 async function mAddMessages(messages, role, typeDelay=mDefaultTypeDelay, pause=5) {
+    const chatMessages = []
     for(let i = 0; i < messages.length; i++){
-        const message = messages[i]
+        const message = messages[i]?.message ?? messages[i]
         await new Promise(async resolve=>{
-            await mAddMessage(message, role, typeDelay)
+            const chatMessage = await mAddMessage(message, role, typeDelay)
+            chatMessages.push(chatMessage)
             if (i===messages.length - 1) {
                 resolve()
             } else {
@@ -152,6 +166,7 @@ async function mAddMessages(messages, role, typeDelay=mDefaultTypeDelay, pause=5
             }
         });
     }
+    return chatMessages
 }
 /**
  * Add `user` type message to the chat column.
@@ -161,11 +176,11 @@ async function mAddMessages(messages, role, typeDelay=mDefaultTypeDelay, pause=5
 async function mAddUserMessage(event){
     event.preventDefault()
     const userMessage = mGlobals.chatInput
-    if(!userMessage.length)
+    if(!userMessage.length || mAwaitingResponse)
         return
     const message = mGlobals.escapeHtml(userMessage) // Escape the user message
-    await mAddMessage(message, 'member', 2)
-    mSubmitInput(event, message)
+    mAddMessage(message, 'member', 2)
+    await mSubmitInput(event, message)
 }
 /**
  * Creates a challenge element for the user to enter their passphrase. Simultaneously sets modular variables to the instantion of the challenge element. Unclear what happens if multiples are attempted to spawn, but code shouldn't allow for that, only hijax. See the `@required` for elements that this function generates and associates.
@@ -214,29 +229,55 @@ function mCreateChallengeElement(){
     return challengeInput
 }
 /**
- * Fetches the greeting messages or start routine from the server.
+ * Fetches the disclaimer from the server and displays it in the chat column. Hides the member chat and disclaimer button while the disclaimer is being displayed. Unclear if this should be a routine or not, but it is only used on the landing page, so it is not currently a routine. See `@required` for elements that this function interacts with.
+ * @required mGlobals
+ * @required disclaimerButton
+ * @param {Event} e - The event object
+ * @param {boolean} dynamic - Whether to create an LLM-dynamic disclaimer (true) or static version (false; default: `false`)
+ * @returns {void}
+ */
+async function mDisclaimer(e, dynamic=false){
+    e.preventDefault()
+    e.stopPropagation()
+    hide(disclaimerButton)
+    if(mDisclaimerText?.length)
+        await mAddMessage(mDisclaimerText, 'system', 4)
+    else
+        await mRoutine('disclaimer', 'Retrieving disclaimer...')
+    setTimeout(_=>{
+        disclaimerButton.addEventListener('click', mDisclaimer, { once: true })
+        show(disclaimerButton)
+    }, 10000) // show disclaimer button again after 6 seconds to allow for re-reading
+}
+/**
+ * Fetches configuration, greeting messages or start routine from the server.
  * @private
+ * @requires mInitialURLParams
  * @requires mGlobals
- * @requires mPageType
- * @returns {Object} - Fetch response object: { input, messages, }
+ * @returns {Object} - Fetch response object: { instructions, messages, missions, }
  */
 async function mFetchStart(){
-    const isSignedUp = await mGlobals.datamanager.signupStatus()
-    let missions
+    /* config */
+    const { bid: urlBotId, mbr, mid, sid, type, ...configParams } = mInitialURLParams, // remaining params (aid, adaid, vld, campaign variables) go to `configure`
+        bid = urlBotId || window.initialBotId || mInitialBotId, // `||` so empty strings fall through
+        instructions = [],
+        isSignedUp = await mGlobals.datamanager.signupStatus(),
+        messages = [],
+        missions = []
+    mChallengeMemberId = mbr
+    mMissionId = mid
+    mShareId = sid
+    mPageType = type
+        ?? window.location.pathname.split('/').pop()
     if(mGlobals.isGuid(mMissionId))
-        missions = await mGlobals.datamanager.availableMissions()
+        missions.push(...(await mGlobals.datamanager.availableMissions() ?? []))
     !isSignedUp
         ? hide(signupSuccess)
         : mSignupSuccess()
-    const messages = []
-    let input // HTMLDivElement containing input element
     switch(mPageType){
-        case 'about':
-        case 'privacy-policy':
-            break
         case 'challenge':
         case 'login':
-        case 'select':
+        case 'select': {
             if(mChallengeMemberId){
                 await mAddMessage(`Please enter the passphrase for your account to continue...`, 'system', 6)
                 mGlobals.addChatElement(mCreateChallengeElement())
@@ -244,12 +285,39 @@ async function mFetchStart(){
             } else
                 messages.push(`I'm sorry, I can't find the member you're looking for...`)
             break
-        default:
-            messages.push(...await mGlobals.datamanager.greetings())
+        }
+        default: {
+            const failsafeResponses = [{
+                agent: 'avatar',
+                message: `Hello, I am <b>Q</b>, AI-Agent and corporate intelligence for the nonprofit member organization <b>MyLife</b>. <em>It looks like we may have encountered some error on startup, please try refreshing the page or coming back later.</em>`,
+                type: 'error',
+            }]
+            const {
+                activeBot,
+                instructions: configInstructions=[],
+                missions: configMissions=[],
+                responses,
+                success,
+            } = await mGlobals.datamanager.configure({ ...configParams, ...(bid?.length && { bid, }), }, true) ?? {}
+            if(!success || !activeBot?.id){
+                messages.push(...(responses ?? failsafeResponses))
+                break
+            }
+            mGlobals.Avatar = activeBot
+            const { description, disclaimer, name, purpose, } = activeBot
+            mAvatarName = name ?? mAvatarName
+            mDisclaimerText = disclaimer ?? mDisclaimerText
+            mDefaultAltText = description ?? mDefaultAltText
+            mDefaultAltTitle = purpose ?? mDefaultAltTitle
+            instructions.push(...configInstructions)
+            messages.push(...(responses?.length ? responses : failsafeResponses))
+            missions.push(...configMissions)
             break
+        }
     }
+    mMissions.push(...missions)
     return {
-        input,
+        instructions,
         messages,
         missions,
     }
@@ -260,21 +328,31 @@ async function mFetchStart(){
  * @returns {void}
  */
 function mInitializeListeners(){
-    const chatSubmit = document.getElementById('chat-input-submit')
-    if(chatSubmit)
-        chatSubmit.addEventListener('click', mAddUserMessage)
-    signupButton.addEventListener('click', mSubmitSignup)
-    signupEmailInputField.addEventListener('input', mUpdateFormState)
-    signupHumanNameInput.addEventListener('input', mUpdateFormState)
+    document.addEventListener('keydown', e=>{
+        if(e.key === 'Escape' && !mAwaitingResponse){
+            console.log('mAwaitingRespons::listener', mAwaitingResponse)
+            mAwaitingResponseId++ // orphans any in-flight submit
+            mGlobals.toggleChatInput()
+        }
+    })
+    document.getElementById('chat-input-submit')?.addEventListener('click', mAddUserMessage)
+    disclaimerButton?.addEventListener('click', mDisclaimer, { once: true })
+    signupButton?.addEventListener('click', mSubmitSignup)
+    signupEmailInputField?.addEventListener('input', mUpdateFormState)
+    signupHumanNameInput?.addEventListener('input', mUpdateFormState)
 }
 /**
  * Determines page type and loads data.
  * @private
- * @returns {Message[]} - The response Message array.
+ * @requires mGlobals
+ * @returns {Object} - Fetch response object: { instructions, messages, missions, }
  */
 async function mLoadStart(){
     /* assign page div variables */
+    disclaimerButton = document.getElementById('disclaimer')
     mainContent = mGlobals.mainContent
+    if(!mainContent)
+        throw new Error('mLoadStart: mainContent element not found')
     navigation = mGlobals.navigation
     pageLoader = document.getElementById('page-loader')
     privacyContainer = document.getElementById('privacy-container')
@@ -286,22 +364,29 @@ async function mLoadStart(){
     signupHumanNameInput = document.getElementById('input-name')
     signupSuccess = document.getElementById('signup-success')
     /* load page */
-    signupButton.disabled = true
-    mChallengeMemberId = new URLSearchParams(window.location.search).get('mbr')
-    mMissionId = new URLSearchParams(window.location.search).get('mid')
-    mPageType = new URLSearchParams(window.location.search).get('type')
-        ?? window.location.pathname.split('/').pop()
-    const startObject = await mFetchStart()
-    return startObject
+    if(signupButton)
+        signupButton.disabled = true
+    return await mFetchStart()
 }
 /**
  * Retrieves and runs the requested routine.
  * @param {string} routineName - The routine name to execute
  * @returns {Promise<void>}
  */
-async function mRoutine(routineName){
+async function mRoutine(routineName, awaitText='Awaiting response...'){
     hide(mGlobals.MemberChat)
+    const awaitButton = mGlobals.await(awaitText)
+    mGlobals.addChatElement(awaitButton)
+    const generation = ++mAwaitingResponseId
+    let inProcess = false
+    console.log('mRoutine', mAwaitingResponse)
+    if(mAwaitingResponse)
+        inProcess = true
+    mAwaitingResponse = true
     const { error, responses=[], routine: routineScript, success, } = await mGlobals.datamanager.routine(routineName)
+    if(!inProcess)
+        mAwaitingResponse = false
+    mGlobals.expunge(awaitButton)
     if(success && routineScript){
         const { events: _events, pause, title, typeSpeed, } = routineScript
         const events = _events
@@ -314,8 +399,10 @@ async function mRoutine(routineName){
     } else if(responses?.length)
         await mAddMessages(responses, 'system', typeSpeed, pause)
     else if(error.message)
-        mAddMessage(error.message, 'error', 1)
-    show(mGlobals.MemberChat)
+        await mAddMessage(error.message, 'error', 1)
+    if(!mAwaitingResponse && generation===mAwaitingResponseId)
+        mGlobals.toggleChatInput(true, false)
+    console.log(`${ routineName } routine completed`)
 }
 /**
  * Leads interface through a shared memory.
@@ -477,8 +564,10 @@ async function mShareStop(activeShareId){
  */
 function mShowPage(hideChat=false){
     /* DOM elements */
-    signupEmailInputField.tabIndex = 1
-    signupHumanNameInput.tabIndex = 2
+    if(signupEmailInputField)
+        signupEmailInputField.tabIndex = 1
+    if(signupHumanNameInput)
+        signupHumanNameInput.tabIndex = 2
     /* assign listeners */
     mInitializeListeners()
     /* display elements */
@@ -525,25 +614,25 @@ async function mSubmitChallenge(event){
  * @param {string} message - The message to submit. 
  */
 async function mSubmitInput(event, message){
-    if(!message)
+    if(!message || mAwaitingResponse)
         return
     event.stopPropagation()
 	event.preventDefault()
-    hide(mGlobals.MemberChat)
+    const generation = ++mAwaitingResponseId
+    mGlobals.toggleChatInput(false, false)
     const awaitButton = mGlobals.await('Connecting with MyLife...')
     mGlobals.addChatElement(awaitButton)
     const chatData = {
         message,
         role: 'user',
     }
-	const { responses, success, } = await mGlobals.datamanager.submitChat(chatData)
-	responses.forEach(gptMessage=>{
-		mAddMessage(gptMessage.message, 'agent', 2)
-	})
+    mAwaitingResponse = true
+	const { error, responses, success, } = await mGlobals.datamanager.submitChat(chatData)
+    mAwaitingResponse = false
     mGlobals.expunge(awaitButton)
-    mGlobals.chatInput = null
-    mGlobals.toggleChatInput()
-    show(mGlobals.MemberChat)
+    await mAddMessages(error ? [error] : responses, 'agent', 2)
+    if(generation===mAwaitingResponseId)
+        mGlobals.toggleChatInput()
 }
 /**
  * Submits the signup form to the server.
@@ -597,29 +686,32 @@ function mToggleChallengeSubmitButton(event){
 }
 /**
  * Types a message in the chat bubble.
- * @param {HTMLDivElement} chatBubble - The chat bubble element.
- * @param {string} message - The message to type.
- * @param {number} typeDelay - The delay between typing each character.
- * @returns {void}
+ * @param {HTMLDivElement} chatBubble - The chat bubble element
+ * @param {string} message - The message to type
+ * @param {number} typeDelay - The delay between typing each character
+ * @returns {Promise<void>} - allows await for typing to finish before proceeding
  */
 function mTypeMessage(chatBubble, message, typeDelay=mDefaultTypeDelay, callback){
-    let i = 0
-    let tempMessage = ''
-    function _typewrite() {
-        if(i <= message.length ?? 0){
-            tempMessage += message.charAt(i)
-            chatBubble.innerHTML = ''
-            chatBubble.insertAdjacentHTML('beforeend', tempMessage)
-            i++
-            setTimeout(_typewrite, typeDelay) // Adjust the typing speed here (50ms)
-        } else {
-            chatBubble.setAttribute('status', 'done')
-            if(callback)
-                callback()
+    return new Promise(resolve=>{
+        let i = 0
+        let tempMessage = ''
+        function _typewrite() {
+            if(i <= message.length ?? 0){
+                tempMessage += message.charAt(i)
+                chatBubble.innerHTML = ''
+                chatBubble.insertAdjacentHTML('beforeend', tempMessage)
+                i++
+                setTimeout(_typewrite, typeDelay)
+            } else {
+                chatBubble.setAttribute('status', 'done')
+                if(callback)
+                    callback()
+                resolve()
+            }
+            mGlobals.scrollBottom()
         }
-        mGlobals.scrollBottom()
-    }
-    _typewrite()
+        _typewrite()
+    })
 }
 /**
  * Updates the form input and button states based on the input fields.

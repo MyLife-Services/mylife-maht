@@ -2,15 +2,20 @@
  * Activate a specific Bot.
  * @public
  * @async
- * @param {object} ctx - Koa Context object
- * @returns {object} - Activated Response object: { id, greeting, success, version, versionUpdate, }
+ * @param {Object} ctx - Koa Context object
+ * @returns {Object} - Activated Response object: { id, greeting, success, version, }
  */
 async function activateBot(ctx){
 	const { bid, } = ctx.params
 	if(!ctx.Globals.isValidGuid(bid))
-		ctx.throw(400, `missing bot id`)
+		return ctx.status = 204
 	const { avatar: Avatar, } = ctx.state
-	ctx.body =await Avatar.setActiveBot(bid)
+	try{
+		ctx.body = await Avatar.setActiveBot(bid)
+	} catch(err) {
+		console.log(`activateBot()::error activating bot:`, err.message, bid)
+		return ctx.status = 204
+	}
 }
 /**
  * Persists the last active item id for the member session. Called fire-and-forget from frontend.
@@ -27,7 +32,7 @@ async function activateItem(ctx){
 /**
  * Get a specified bot by id for the member.
  * @param {Koa} ctx - Koa context object
- * @returns {object} - Bot object corresponding to the provided bot id
+ * @returns {Object} - Bot object corresponding to the provided bot id
  */
 async function bot(ctx){
 	const { bid, } = ctx.params
@@ -37,7 +42,7 @@ async function bot(ctx){
 /**
  * Manage bots for the member.
  * @param {Koa} ctx - Koa Context object
- * @returns {object} - Koa Context object
+ * @returns {Object} - Koa Context object
  */
 async function bots(ctx){
 	const { bid, } = ctx.params
@@ -108,8 +113,8 @@ async function botOptions(ctx){
  * @public
  * @async
  * @param {Koa} ctx - Koa Context object
- * @returns {object} - The response from the chat in `ctx.body`
- * @property {object} instruction - Instructionset for the frontend to execute (optional)
+ * @returns {Object} - The response from the chat in `ctx.body`
+ * @property {Object} instruction - Instructionset for the frontend to execute (optional)
  * @property {Object[]} responses - Response messages from Avatar intelligence
  */
 async function chat(ctx){
@@ -126,7 +131,7 @@ async function chat(ctx){
 /**
  * Creates a new bot for the member.
  * @param {Koa} ctx - Koa Context object
- * @returns {object} - Created bot object
+ * @returns {Object} - Created bot object
  */
 async function createBot(ctx){
 	const { teamId, type, } = ctx.request.body
@@ -139,7 +144,7 @@ async function createBot(ctx){
 /**
  * Migrates a bot to a new configuration or environment.
  * @param {Koa} ctx - Koa Context object
- * @returns {object} - Migration result object
+ * @returns {Object} - Migration result object
  */
 async function migrateBot(ctx){
 	const { bid, } = ctx.params
@@ -149,7 +154,7 @@ async function migrateBot(ctx){
 /**
  * Migrates a chat to a new configuration or environment.
  * @param {Koa} ctx - Koa Context object
- * @returns {object} - Migration result object
+ * @returns {Object} - Migration result object
  */
 async function migrateChat(ctx){
 	const { bid, } = ctx.params
@@ -179,7 +184,7 @@ async function retireChat(ctx){
 /**
  * Routines are pre-composed scripts that can be run on-demand. They animate HTML content formatted by <section>.
  * @param {Koa} ctx - Koa Context object
- * @returns {object} - Routine execution result object
+ * @returns {Object} - Routine execution result object
  */
 async function routine(ctx){
 	const { rid, } = ctx.params
@@ -190,7 +195,7 @@ async function routine(ctx){
 /**
  * Get a specified team, its details and bots, by id for the member.
  * @param {Koa} ctx - Koa Context object
- * @returns {object} - Team object
+ * @returns {Object} - Team object
  */
 async function team(ctx){
 	const { tid, } = ctx.params
@@ -225,25 +230,10 @@ async function teams(ctx){
  * @returns {Object[]} - Array of shadow objects
  */
 async function shadows(ctx){
-	const { avatar, } = ctx.state
-	const response = await avatar.shadows()
-	ctx.body = response
-}
-/**
- * Updates the instructions version for a specific bot.
- * @param {Koa} ctx - Koa Context object
- * @returns {object} - Updated bot object with new instructions version
- */
-async function updateBotInstructions(ctx){
 	const { bid, } = ctx.params
-	if(!bid?.length)
-		ctx.throw(400, `missing bot id`)
-	const { avatar, } = ctx.state
-	const bot = await avatar.updateBotInstructions(bid)
-	ctx.body = {
-		bot,
-		success: !!bot,
-	}
+	const { avatar: Avatar, } = ctx.state
+	const response = await Avatar.shadows(bid)
+	ctx.body = response
 }
 /* exports */
 export {
@@ -263,5 +253,4 @@ export {
     shadows,
 	team,
 	teams,
-    updateBotInstructions,
 }

@@ -12,6 +12,7 @@ import Datamanager from "./datamanager.mjs"
  */
 const mAddOnlyArrayFields = new Set([
     'feedback',
+	'messages',
 	'validations',
 ])
 /**
@@ -31,6 +32,11 @@ class Dataservices {
      */
     #Datamanager
     /**
+     * Shared global utilities injected at construction time (validation, document helpers, etc.).
+     * @private
+     */
+    #Globals
+    /**
      * Identifies a specific partition or segment of the data storage
      * that this instance of Dataservices interacts with. Useful for multi-tenant
      * architectures or when data is sharded.
@@ -47,9 +53,12 @@ class Dataservices {
     /**
      * Constructor for Dataservices class.
      * @param {string} _mbr_id - Member ID to partition data.
+     * @param {Globals} Globals - Shared global utilities instance.
      */
-	constructor(_mbr_id){
+	constructor(_mbr_id, Globals){
 		this.#partitionId = _mbr_id
+		this.#Globals = Globals
+		this.#Datamanager = new Datamanager(this.#partitionId)
 	}
     /**
      * Initializes the Datamanager instance and sets up core data.
@@ -58,32 +67,27 @@ class Dataservices {
      * @returns {Dataservices} The instance of Dataservices.
      */
 	async init(){
-		this.#Datamanager = new Datamanager(this.#partitionId)
 		await this.#Datamanager.init()
 		const _excludeProperties = { '_none': true, }	//	populate if exclusions are required
-		const core = Object.entries(this.datamanager.core)	//	array of arrays
+		const core = Object.entries(this.#Datamanager.core)	//	array of arrays
 			.filter((_prop)=>{	//	filter out excluded properties
 				const _charExlusions = ['_','@','$','%','!','*',' ']
 				return !(
 						(_prop[0] in _excludeProperties)
 					||	!(_charExlusions.indexOf(_prop[0].charAt()))
 				)
-				})
+			})
 			.map(_prop=>{	//	map to object
 				return { [_prop[0]]:_prop[1] }
 			})
-		this.#core = Object.assign({},...core)	//	init core
+		if(!core)
+			throw new Error('Dataservices::init()::No core data found for member', this.#partitionId)
+		this.#core = Object.assign({}, ...core)	//	init core
 		return this
 	}
 	//	getters/setters
 	get core(){
 		return this.#core
-	}
-	get datamanager(){
-		return this.#Datamanager
-	}
-	get globals(){
-		return this.datamanager.globals
 	}
 	get id(){
 		return this.partitionId.split('|')[1]
@@ -100,18 +104,18 @@ class Dataservices {
 	//	public functions
 	/**
 	 * Upon MyLife account creation, generates `core` and saves to database.
-	 * @param {object} core - Data object containing member's initial core data from which avatar object will be derived
-	 * @returns {object} - The saved avatar data object
+	 * @param {Object} core - Data object containing member's initial core data from which avatar object will be derived
+	 * @returns {Object} - The saved avatar data object
 	 */
 	async addAvatar(core){
 		if(!this.isMyLife)
 			throw new Error('MyLife avatar required for addAvatar()', this.mbr_id)
-		return await this.pushItem(mAvatarProperties(core, this.globals))
+		return await this.pushItem(mAvatarProperties(core, this.#Globals))
 	}
 	/**
 	 * Upon MyLife account creation, generates `core` and saves to database.
-	 * @param {object} core - Data object containing member's initial core data
-	 * @returns {object} - The core object
+	 * @param {Object} core - Data object containing member's initial core data
+	 * @returns {Object} - The core object
 	 */
 	async addCore(core){
 		const { id, mbr_id, } = core
@@ -126,7 +130,7 @@ class Dataservices {
 			being: 'core',
 			id,
 			form: 'human',
-			name: this.globals.createDocumentName(mbr_id, id, 'core'),
+			name: this.#Globals.createDocumentName(mbr_id, id, 'core'),
 			mbr_id,
 		}
 		core = await this.pushItem(core)
@@ -162,17 +166,16 @@ class Dataservices {
 	/**
 	 * Get a bot specified by id or type.
 	 * @public
-	 * @param {string} id - The bot id.
-	 * @param {string} type - The bot type.
-	 * @returns {object} - The bot or `undefined` if no bot found.
+	 * @param {string} id - The bot id
+	 * @param {string} type - The bot type (optional)
+	 * @param {string} containerId - The container to use (optional)
+	 * @returns {Object} - The bot or `undefined` if no bot found
 	 */
-	async bot(id, type='personal-avatar'){
-		if(id){
-			return await this.getItem(id)
-		} else {
-			const bots = await this.bots(type)
-			return bots[0]
-		}
+	async bot(id, type='personal-avatar', containerId){
+		if(id?.length)
+			return await this.getItem(id, containerId)
+		const bots = await this.bots(type)
+		return bots[0]
 	}
 	/**
 	 * Gets all bots of a given type for a given member.
@@ -208,6 +211,27 @@ class Dataservices {
 			'system'
 		)
 	}
+	/**
+	 * Retrieves a specific campaign by its advertisement id and platform ad id.
+	 * @param {Guid} aid - Advertisement id
+	 * @returns {Object} - The campaign document object
+	 */
+	async campaign(aid){
+		const campaign = await this.getItem(aid, 'campaigns', aid)
+		return campaign
+	}
+	async campaignInstance(cid, campaign_id){
+		const campaign = await this.getItem(cid, 'campaigns', campaign_id)
+		return campaign
+	}
+	async campaignInstanceCreate(dataObj){
+		return await this.pushItem(dataObj, 'campaigns')
+	}
+	async campaignInstanceSave(dataObj){
+		const { campaign_id, id, } = dataObj
+		const savedcampaign = await this.patch(id, dataObj, 'campaigns', campaign_id)
+		return savedcampaign
+	}
     /**
      * Challenges access to a member ID via passphrase, running against a stored procedure in the database.
      * @async
@@ -218,7 +242,7 @@ class Dataservices {
 	 * @returns {Promise<boolean>} - `true` if challenge is successful
      */
 	async challengeAccess(mbr_id, passphrase, caseInsensitive){
-		return await this.datamanager.challengeAccess(mbr_id, passphrase, caseInsensitive)
+		return await this.#Datamanager.challengeAccess(mbr_id, passphrase, caseInsensitive)
 	}
 	/**
 	 * Proxy to retrieve stored actions.
@@ -362,15 +386,15 @@ class Dataservices {
 	}
 	/**
 	 * Creates a new bot in the database.
-	 * @param {object} bot - The bot object to create
-	 * @returns {object} - The bot object
+	 * @param {Object} bot - The bot object to create
+	 * @returns {Object} - The bot object
 	 */
 	async createBot(bot){
 		/* validation */
 		const { id, type, } = bot
 		if(!type?.length)
 			throw new Error('ERROR::createBot::Bot `type` required.')
-		if(!this.globals.isValidGuid(id))
+		if(!this.#Globals.isValidGuid(id))
 			bot.id = this.newGuid
 		bot.being = 'bot'
 		/* create bot */
@@ -388,7 +412,7 @@ class Dataservices {
 	async deleteItem(id, containerId, partitionId=this.mbr_id){
 		if(!id?.length)
 			return false
-		const success = await this.datamanager.deleteItem(id, containerId, partitionId)
+		const success = await this.#Datamanager.deleteItem(id, containerId, partitionId)
 		return success
 	}
 	async findRegistrationByEmail(_email){
@@ -429,15 +453,14 @@ class Dataservices {
 			{ name: '@currentDate', value: new Date().toISOString() }
 		]
 		const query = `SELECT * FROM c WHERE c.being = @being AND @currentDate >= c.timestampRange['start'] AND @currentDate <= c.timestampRange['end']`
-
-		return await this.datamanager.getItems(
+		return await this.#Datamanager.getItems(
 			{ query: query, parameters: paramsArray },
 			'system',
 		)
 	}
 	/**
 	 * Returns the avatar associated with the member.
-	 * @returns {object} - The avatar document or `undefined` if no avatar found.
+	 * @returns {Object} - The avatar document or `undefined` if no avatar found.
 	 */
 	async getAvatar(){
 		const avatar = await this.getAvatars()
@@ -445,7 +468,7 @@ class Dataservices {
 	}
 	/**
 	 * Get all Member Avatars, but given 1-to-1 relationship, only returns first.
-	 * @returns {object} - The avatar document or `undefined` if no avatar found.
+	 * @returns {Object} - The avatar document or `undefined` if no avatar found.
 	 */
 	async getAvatars(){
 		const avatar = await this.getItems('avatar')
@@ -493,22 +516,22 @@ class Dataservices {
 	 * @async
 	 * @public
 	 * @param {string} id - The unique identifier for the item.
-	 * @param {string} container_id - The container to use, overriding default: `Members`.
+	 * @param {string} containerId - The container to use, overriding default: `Members`.
 	 * @param {string} mbr_id - The member id to use, overriding default.
 	 * @returns {Promise<Object>} The item corresponding to the provided ID.
 	 */
-	async getItem(id, container_id, mbr_id=this.mbr_id) {
-		if(!id)
+	async getItem(id, containerId, mbr_id=this.mbr_id) {
+		if(!id?.length)
 			return null
 		try{
-			return await this.datamanager.getItem(
+			return await this.#Datamanager.getItem(
 				id,
-				container_id,
+				containerId,
 				{ partitionKey: mbr_id, populateQuotaInfo: false, },
 			)
 		}
 		catch(error){
-			console.log('Dataservices::getItem()::error', error, id, mbr_id, container_id,)
+			console.log('Dataservices::getItem()::error', error, id, mbr_id, containerId)
 			return null
 		}
 	}
@@ -521,7 +544,7 @@ class Dataservices {
 	 * @param {string} value - Value to match.
 	 * @param {string} container_id - The container name to use, overriding default.
 	 * @param {string} _mbr_id - The member id to use, overriding default.
-	 * @returns {Promise<object>} An object (initial of arrau) matching the query parameters.
+	 * @returns {Promise<Object>} An object (initial of arrau) matching the query parameters.
 	 */
 	async getItemByField(being, field, value, container_id, _mbr_id=this.mbr_id){
 		const _item =  await this.getItemByFields(
@@ -540,7 +563,7 @@ class Dataservices {
 	 * @param {array} fields - Array of name/value pairs to select, format: [{name: `@${field}`, value: value}],
 	 * @param {string} container_id - The container name to use, overriding default.
 	 * @param {string} _mbr_id - The member id to use, overriding default.
-	 * @returns {Promise<object>} An object (initial of arrau) matching the query parameters.
+	 * @returns {Promise<Object>} An object (initial of arrau) matching the query parameters.
 	 */
 	async getItemByFields(being, fields, container_id, _mbr_id=this.mbr_id){
 		const _items =  await this.getItemsByFields(
@@ -557,7 +580,7 @@ class Dataservices {
 	 * @public
 	 * @param {string} being - The type of items to retrieve (almost always required; currently optional for collection retrieval by Assistant Type, as could have several different beings)
 	 * @param {array} [selects=[]] - Fields to select; if empty, selects all fields.
-	 * @param {Array<Object>} [paramsArray=[]] - Additional query parameters.
+	 * @param {Object[]} [paramsArray=[]] - Additional query parameters.
 	 * @param {string} container_id - The container name to use, overriding default.
 	 * @param {string} _mbr_id - The member id to use, overriding default.
 	 * @returns {Promise<Array>} An array of items matching the query parameters.
@@ -586,7 +609,7 @@ class Dataservices {
 				query += appendValue
 		})
 		try {
-			const items = await this.datamanager.getItems(
+			const items = await this.#Datamanager.getItems(
 				{ query: query, parameters: paramsArray, },
 				container_id,
 				{
@@ -625,7 +648,15 @@ class Dataservices {
 	 * @returns {Promise<Array>} - Array of string ids, one for each hosted member.
 	 */
 	async hostedMembers(validations){
-		return await this.datamanager.hostedMembers(validations)
+		return await this.#Datamanager.hostedMembers(validations)
+	}
+	/**
+	 * Retrieves partition key paths for a given container.
+	 * @param {string} containerId - The name of the container
+	 * @returns {string[]} An array of partition key paths for the specified container
+	 */
+	partitionKeys(containerId){
+		return this.#Datamanager.partitionKeys(containerId)
 	}
 	/**
 	 * Patches an item by its ID with the provided data.
@@ -656,16 +687,22 @@ class Dataservices {
 						patchOperations.push({ op: 'add', path: path + '/-', value: element, })
 				else /* Canonical-state arrays: replace the whole field in one op */
 					patchOperations.push({ op: 'set', path, value, })
-			} else
+			} else if(value===undefined) // Remove the property if the value is `undefined`
+				patchOperations.push({ op: 'remove', path, })
+			else
 				patchOperations.push({ op: 'add', path, value, })
 		}
 		const patchBatches = [] // Split operations into batches of 10 per Cosmos DB limitations
 		while(patchOperations.length){
 			patchBatches.push(patchOperations.splice(0, 10))
 		}
-		let endResult
+		let endResult,
+			currentEtag = etag
 		for(const batch of patchBatches){ // Perform the patch operation(s) for each batch
-			endResult = await this.patchItem(id, batch, containerId, partitionId ?? data?.mbr_id, etag)
+			endResult = await this.patchItem(id, batch, containerId, partitionId ?? data?.mbr_id, currentEtag)
+			if(!endResult?.id) // failed patch returns `{}`; stop so later batches don't apply on a stale state
+				break
+			currentEtag = endResult._etag // each successful patch issues a new etag
 		}
 		return endResult
 	}
@@ -673,25 +710,25 @@ class Dataservices {
 	 * Patches an item with the given data. The path for each patch operation is embedded in the data.
 	 * @async
 	 * @param {string} id - The unique identifier for the item to be patched
-	 * @param {Array<Object>} data - The data for patching, including the path and operation
+	 * @param {Object[]} data - The data for patching, including the path and operation
 	 * @param {string} containerId - The container to use, overriding default
 	 * @param {string} partitionId - The partition ID to use, overriding default
 	 * @param {string} etag - The ETag value for concurrency control, optional but recommended to prevent conflicts
 	 * @returns {Promise<Object>} The result of the patch operation.
 	 */
 	async patchItem(id, data, containerId, partitionId, etag){
-		return await this.datamanager.patchItem(id, data, containerId, partitionId, etag)
+		return await this.#Datamanager.patchItem(id, data, containerId, partitionId, etag)
 	}
     /**
      * Pushes a new item to the data manager.
      * @async
 	 * @public
      * @param {Object} data - The data to be pushed
-	 * @param {String} container_id - The container to push into
+	 * @param {string} container_id - The container to push into
      * @returns {Promise<Object>} The result of the push operation
      */
 	async pushItem(data, containerId){
-		return await this.datamanager.pushItem(data, containerId)
+		return await this.#Datamanager.pushItem(data, containerId)
 	}
     /**
      * Allows member to reset passphrase.
@@ -719,10 +756,10 @@ class Dataservices {
 	 * Retrieves a share object and its associated item from the database.
 	 * @param {Guid} sid - The share id
 	 * @param {string} type - The share type
-	 * @returns {object} - The share object from database with Item in-built
+	 * @returns {Object} - The share object from database with Item in-built
 	 */
 	async share(sid, type){
-		const shared = await this.datamanager.share(sid, type)
+		const shared = await this.#Datamanager.share(sid, type)
 		return shared
 	}
 	/**
@@ -734,12 +771,12 @@ class Dataservices {
 	async testPartitionKey(mbr_id){
 		if(!this.isMyLife)
 			return false
-		return await this.datamanager.testPartitionKey(mbr_id)
+		return await this.#Datamanager.testPartitionKey(mbr_id)
 	}
 	/**
 	 * Sets a bot in the database.
-	 * @param {object} botData - The bot data to update
-	 * @returns {object} - The bot document
+	 * @param {Object} botData - The bot data to update
+	 * @returns {Object} - The bot document
 	 */
 	async updateBot(botData){
 		const { id, type: discardType='avatar', ...updateBotData } = botData
@@ -753,7 +790,7 @@ class Dataservices {
 	/**
 	 * Returns the registration record by Id.
 	 * @param {string} candidateId - Guid for registration record in system container.
-	 * @returns {object} - The registration document, if exists.
+	 * @returns {Object} - The registration document, if exists.
 	 */
 	async validateRegistration(candidateId){
 		const { mbr_id, } = this
@@ -762,7 +799,7 @@ class Dataservices {
 			throw new Error(`Registration not found: ${ candidateId }`)
 		const { avatarName, id, } = candidate
 		if(id?.length){
-			candidate.mbr_id = this.globals.createMbr_id(avatarName, id) // overwrites MyLife mbr_id
+			candidate.mbr_id = this.#Globals.createMbr_id(avatarName, id) // overwrites MyLife mbr_id
 			const exists = await this.testPartitionKey(candidate.mbr_id)
 			if(exists)
 				throw new Error('Registrant already a member!')
@@ -772,21 +809,21 @@ class Dataservices {
 	}
 	/* getters/setters */
 	get newGuid(){
-		return this.globals.newGuid
+		return this.#Globals.newGuid
 	}
 }
 /* modular functions */
 /**
  * Creates new avatar property data package to be consumed by Avatar class `constructor`. Defines critical avatar fields as: ["being", "id", "mbr_id", "name", "names", "nickname", "proxyBeing", "type"].
  * @module
- * @param {object} core - Datacore object, required properties below:
+ * @param {Object} core - Datacore object, required properties below:
  * @property {Guid} avatarId - Avatar id
  * @property {Guid} id - Member core id
  * @property {string} mbr_id - Member id
- * @param {object} globals - Globals object
- * @returns {object} - Avatar property data package
+ * @param {Object} Globals - Globals object
+ * @returns {Object} - Avatar property data package
  */
-function mAvatarProperties(core, globals){
+function mAvatarProperties(core, Globals){
 	const {
 		avatarId: id,
 		avatarName,
@@ -797,7 +834,7 @@ function mAvatarProperties(core, globals){
 	} = core
 	const being = 'avatar'
 	const nickname = avatarName
-		?? globals.sysName(mbr_id)
+		?? Globals.sysName(mbr_id)
 	const name = `avatar_${ nickname }_${ id }`
 	const object_id = id
 	const parent_id = object_id

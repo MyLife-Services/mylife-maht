@@ -62,7 +62,7 @@ async function mcpCall(ctx){
 }
 /**
  * Checks if the MCP client allows directory access.
- * @param {object} capabilities - MCP client capabilities
+ * @param {Object} capabilities - MCP client capabilities
  * @returns {boolean} - Whether directory access is allowed
  */
 function mcpClientAllowsDirectory(capabilities){
@@ -72,7 +72,7 @@ function mcpClientAllowsDirectory(capabilities){
 }
 /**
  * Checks if the MCP client allows sampling or elicitation requests.
- * @param {object} capabilities - MCP client capabilities
+ * @param {Object} capabilities - MCP client capabilities
  * @returns {boolean} - Whether the MCP client allows sampling or elicitation requests
  */
 function mcpClientAllowsRequest(capabilities){
@@ -83,15 +83,15 @@ function mcpClientAllowsRequest(capabilities){
 }
 /**
  * Handles MCP client requests.
- * @param {object} capabilities - MCP client capabilities
- * @param {object} Globals - Global variables
- * @param {object} transport - Transport object
- * @param {object} originalRequest - Original request object
- * @param {object} explanation - Server request object
- * @param {object} instructions - Instructions for the request
+ * @param {Object} capabilities - MCP client capabilities
+ * @param {Object} Globals - Global variables
+ * @param {Object} transport - Transport object
+ * @param {Object} originalRequest - Original request object
+ * @param {Object} explanation - Server request object
+ * @param {Object} instructions - Instructions for the request
  * @param {string} id - Request ID (optional)
  * @param {function} callback - Callback function (optional)
- * @returns {Promise<object>} - The result of the MCP client request: { error, mcpRequest, }
+ * @returns {Promise<Object>} - The result of the MCP client request: { error, mcpRequest, }
  */
 async function mcpClientRequest(capabilities, Globals, transport, originalRequest, explanation, instructions, id, callback){
     let error,
@@ -144,7 +144,7 @@ async function mcpClientRequest(capabilities, Globals, transport, originalReques
 /**
  * Handles a MCP login request.
  * @param {Koa} ctx - Koa context object
- * @returns {Promise<object>} - The result of the login request { error, result, toolListChanged, }
+ * @returns {Promise<Object>} - The result of the login request { error, result, toolListChanged, }
  */
 async function mcpLogin(ctx){
     const { Globals, request: { body: { id, jsonrpc, params, }={}, }, state, } = ctx
@@ -240,8 +240,8 @@ async function mcpSessionInfo(ctx){
  * Creates a new MCP session metadata object.
  * @param {Guid} sessionId - Unique session identifier
  * @param {string} sessionIdKoa - Koa session identifier
- * @param {object} transportEntry - Transport entry for the session (deprecated in MCP specification)
- * @returns {object} - The MCP session metadata object
+ * @param {Object} transportEntry - Transport entry for the session (deprecated in MCP specification)
+ * @returns {Object} - The MCP session metadata object
  */
 function mcpSessionMeta(sessionId, sessionIdKoa, transportEntry){
     return sessionId?.length && sessionIdKoa?.length
@@ -343,7 +343,7 @@ function mMcpAuthorize(ctx){
 /**
  * Modular MCP call handler that processes MCP requests and responses, sending notifications, results and errors. Everything is drawn from the session metadata to connect to the session transport. The MCP specification originally required, then allowed for, multiple transports wedded into one session; specifically, one for JSON-RPC message POSTing and the other for SSE streaming.
  * @param {Koa} ctx - Koa context object
- * @param {object} mcp - MCP request object
+ * @param {Object} mcp - MCP request object
  * @returns {Promise<void>} - sends response and notifications
  */
 async function mMcpCall(ctx, mcp){
@@ -829,12 +829,12 @@ function mMcpCursor(array, base64Cursor, pageSize=mPageSize){
 }
 /**
  * Sends an MCP `elicitation` response back to the client.
- * @param {object} originalRequest - Original request object
+ * @param {Object} originalRequest - Original request object
  * @param {string} explanation - MyLife request string
  * @param {string} instructions - Additional instructions for the sample (optional)
  * @param {string} id - Unique identifier for the sample (optional, will generate if not provided)
  * @param {function|object|string} callback - Callback function to handle the sampling response (optional)
- * @returns {Promise<object>} - Request Envelope `{ externalId, id, request: { callback, mcp, mylife, original, protocolVersion, type } }`
+ * @returns {Promise<Object>} - Request Envelope `{ externalId, id, request: { callback, mcp, mylife, original, protocolVersion, type } }`
  */
 function mMcpElicit(originalRequest, message, requestedSchema, id, callback){
     const mcpRequest = {
@@ -879,7 +879,7 @@ function mMcpError(ctx, errorCode=404, code=-32001, message='unknown failure', i
 /**
  * Perform MCP initialization checks. Sets session metadata and returns result or error.
  * @param {Koa} ctx - Koa context object
- * @returns {Promise<object>} - MCP Initialization result or generic error
+ * @returns {Promise<Object>} - MCP Initialization result or generic error
  */
 async function mMcpInitializationChecks(ctx){
     let error,
@@ -946,10 +946,10 @@ async function mMcpInitializationChecks(ctx){
  * Handles a MCP login request.
  * @param {Koa} ctx - Koa context object
  * @param {SSEServerTransport|StreamableHTTPServerTransport} transport - Transport entry for the session
- * @param {object} args - Arguments for the login request
+ * @param {Object} args - Arguments for the login request
  * @param {string} jsonrpc - JSON-RPC version
  * @param {string|number} id - Unique identifier for the request
- * @returns {Promise<object>} - The result of the login request
+ * @returns {Promise<Object>} - The result of the login request
  */
 async function mMcpLogin(ctx, transport, args, jsonrpc, id){
     const { mbr_id: memberId, passphrase: memberPassphrase, } = args
@@ -984,12 +984,12 @@ async function mMcpLogin(ctx, transport, args, jsonrpc, id){
 /**
  * Handles MCP sampling requests.
  * @documentation https://modelcontextprotocol.io/specification/2025-03-26/client/sampling
- * @param {object} originalRequest - Original request object
+ * @param {Object} originalRequest - Original request object
  * @param {string} explanation - MyLife request string
  * @param {string} instructions - Additional instructions for the sample (optional)
  * @param {string} id - Unique identifier for the sample (optional, will generate if not provided)
  * @param {function|object|string} callback - Callback function to handle the sampling response (optional)
- * @returns {Promise<object>} - Request Envelope `{ externalId, id, request: { callback, mcp, mylife, original, protocolVersion, type } }`
+ * @returns {Promise<Object>} - Request Envelope `{ externalId, id, request: { callback, mcp, mylife, original, protocolVersion, type } }`
  */
 function mMcpSample(originalRequest, explanation, instructions, id, callback){
     const mcpRequest = {
@@ -1037,7 +1037,7 @@ function mMcpSample(originalRequest, explanation, instructions, id, callback){
  * @param {SSEServerTransport|StreamableHTTPServerTransport} transportEntry - transport entry for the session
  * @param {string} jsonrpc - JSON-RPC version
  * @param {string} method - MCP method to call
- * @param {object} params - Parameters for the MCP method (optional)
+ * @param {Object} params - Parameters for the MCP method (optional)
  * @param {string|number} id - Unique identifier for the request
  * @returns 
  */
@@ -1096,7 +1096,7 @@ async function mMcpSendResponse(ctx, transportEntry, jsonrpc, error, id, result)
 /**
  * Sends a sampling request via the specified transport.
  * @param {SSEServerTransport|StreamableHTTPServerTransport} transport - transport for the session
- * @param {object} serverRequest - The server request object to send
+ * @param {Object} serverRequest - The server request object to send
  * @returns {Promise<void>} - resolves when the request is sent
  */
 async function mMcpSendClientRequest(transport, serverRequest){

@@ -1,7 +1,7 @@
 /* module constants */
 const mAudioNotRecording = `<div>Click or Tap on <b>Microphone</b> to start recording</div>`
-const mAudioRecording = `<div><b>MyLife is listening!</b><br />To <span style="color: indianred;"><b>STOP</b></span>, click the <b>Microphone</b> again, or <em><u>after a pause</u></em> say <em>DONE</em> or <em>SEND</em> to send directly to <b>Q</b></div>`
-const mDefaultHelpPlaceholderText = 'Help me, Q-bi Wan, Help me!'
+const mAudioRecording = `<div><b>I am listening!</b><br />To <span style="color: indianred;"><b>STOP</b></span>, click the <b>Microphone</b> again, or <em><u>after a pause</u></em> say <em>DONE</em> or <em>SEND</em> to send directly to <b>Q</b></div>`
+const mDefaultHelpPlaceholderText = 'Help me, I\'m confused!'
 const mHelpInitiatorContent = {
     experiences: `I'll do my best to assist with an "experiences" request. Please type in your question or issue below and click "Send" to get started.`,
     interface: `I'll do my best to assist with an "interface" request. Please type in your question or issue below and click "Send" to get started.`,
@@ -11,6 +11,7 @@ const mHelpInitiatorContent = {
 const mNewGuid = ()=>crypto.randomUUID()
 /* module variables */
 let mActiveHelpType, // active help type, currently entire HTMLDivElement
+    mAvatar,
     mChatAudioIcon,
     mChatAudioPopup,
     mAvatarName,
@@ -53,15 +54,16 @@ class Datamanager {
     #url
     /**
      * Creates a new Datamanager.
-     * @param {String} type - The type of user, defaults to 'guest'
+     * @param {string} type - The type of user, defaults to 'visitor'
+     * @param {string} url - The base URL, defaults to window.location.origin
      */
-    constructor(type='guest'){
-        this.#url = window.location.origin
+    constructor(type='visitor', url=window.location.origin){
+        this.#url = url
         switch(type){
             case 'member':
                 this.#url += '/member'
                 break
-            case 'guest':
+            case 'visitor':
             default:
                 break
         }
@@ -116,8 +118,8 @@ class Datamanager {
         const response = await this.#fetch(url)
         return response
     }
-    async botActivate(botId){
-        const url = `/members/bots/activate/${ botId }`
+    async botActivate(botId, system=false){
+        const url = `${ !system ? '/members' : '' }/bots/activate/${ botId }`
         const options = {
             method: 'POST',
             headers: {
@@ -140,7 +142,7 @@ class Datamanager {
     /**
      * Request bot be created on server.
      * @param {string} type - bot type
-     * @returns {object} - Bot object from server.
+     * @returns {Object} - Bot object from server.
      */
     botCreate(botData){
         const url = `/members/bots/create`
@@ -166,12 +168,12 @@ class Datamanager {
     }
     /**
      * Request bot proxy be created on server.
-     * @param {object} botData - bot data { auth, id, type, url, }
-     * @property {object} auth - The authentication data, if required
+     * @param {Object} botData - bot data { auth, id, type, url, }
+     * @property {Object} auth - The authentication data, if required
      * @property {string} id - The teamId agent is assigned to
      * @property {string} type - only 'proxy' supported
      * @property {string} url - The external A2A *agent card* URL
-     * @returns {object} - Bot object from server
+     * @returns {Object} - Bot object from server
      */
     async botProxy(botData){
         botData.type = 'proxy' // enforce type
@@ -227,7 +229,7 @@ class Datamanager {
     /**
      * Updates Bot data on server.
      * @param {Object} bot - bot object
-     * @returns {object} - response from server
+     * @returns {Object} - response from server
      */
     async botUpdate(botData){
         const { id, } = botData
@@ -246,18 +248,10 @@ class Datamanager {
         return response
     }
     /**
-     * Request bot version update.
-     * @param {Guid} bot_id - The bot id to update
-     * @returns {object} - Response from server { bot, success, }
+     * Retires a chat, if allowable
+     * @param {string} bot_id - The bot to retire
+     * @returns {Object} - response from server
      */
-    async botVersion(bot_id){
-        const url = `/members/bots/version/${ bot_id }`
-        const options = {
-            method: 'PUT',
-        }
-        const response = await this.#fetch(url, options)
-        return response
-    }
     async chatRetire(bot_id){
         const url = `/members/retire/chat/${ bot_id }`
         const options = {
@@ -280,10 +274,28 @@ class Datamanager {
         return response
     }
     /**
+     * Configures the active bot for this session; system (visitor) or member page.
+     * @param {Object} params - Parameters object, generally URL parameters: { aid, adaid, bid, ... }
+     * @param {boolean} system - System `true` or validated member `false` (default) page
+     * @returns {Promise<Object>} - { activeBot, instructions, missions, responses, success, }
+     */
+    async configure(params={}, system=false){
+        const url = `${ system ? '' : '/members' }/configure`
+        const options = {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(params)
+        }
+        const response = await this.#fetch(url, options)
+        return response
+    }
+    /**
      * Calls a dynamic endpoint. Dynamic endpoints are sent from the server to the frontend during an instruction command that requires the creation of an input for a member to interact with.
      * @param {string} endpoint - The endpoint to fetch
-     * @param {object} options - The fetch options, defaults to GET
-     * @param {object} payload - The payload to send (optional)
+     * @param {Object} options - The fetch options, defaults to GET
+     * @param {Object} payload - The payload to send (optional)
      * @returns 
      */
     async dynamicInput(endpoint, options, payload){
@@ -312,7 +324,7 @@ class Datamanager {
      * @private
      * @async
      * @param {Guid} eid - The experience id
-     * @param {object} memberInput - Member input in form of object
+     * @param {Object} memberInput - Member input in form of object
      * @returns {Promise<Experience>} - Experience object: { autoplay, events, id, location, name, purpose, skippable, }
      */
     async experience(eid, memberInput){
@@ -396,10 +408,10 @@ class Datamanager {
     }
     /**
      * Fetches the greetings from the server.
-     * @param {Boolean} dynamic - Whether or not to use dynamic greetings
-     * @returns {Promise<object>} - The server response object
+     * @param {boolean} dynamic - Whether or not to use dynamic greetings
+     * @returns {Promise<Object>} - The server response object
      * @property {Array} response - Array of greeting message objects { agent, message, response_time, type, }
-     * @property {Boolean} success - Whether or not the request was successful
+     * @property {boolean} success - Whether or not the request was successful
      */
     async greetings(dynamic=false){
         dynamic = '?dyn=' + dynamic
@@ -564,12 +576,12 @@ class Datamanager {
         return response
     }
     /**
-     * Conducts a share of a memory with recipient guest.
+     * Conducts a share of a memory with recipient visitor.
      * @param {Guid} shareId - The share ID
-     * @param {String} input - Whether or not to use dynamic greetings
-     * @returns {Promise<object>} - The server response object
+     * @param {string} input - Whether or not to use dynamic greetings
+     * @returns {Promise<Object>} - The server response object
      * @property {Array} response - Array of greeting message objects { agent, message, response_time, type, }
-     * @property {Boolean} success - Whether or not the request was successful
+     * @property {boolean} success - Whether or not the request was successful
      */
     async share(shareId, input){
         const url = `/share/${ shareId }`
@@ -598,7 +610,7 @@ class Datamanager {
     }
     /**
      * Creates a new member share on the server.
-     * @param {object} shareData - The share data
+     * @param {Object} shareData - The share data
      * @returns 
      */
     async shareCreate(shareData){
@@ -703,7 +715,7 @@ class Datamanager {
      * @public
      * @param {string} fileId - The file ID
      * @param {string} fileName - The file name
-     * @returns {Promise<object>} - The Summary response
+     * @returns {Promise<Object>} - The Summary response
      */
     async summary(fileId, fileName){
         const url = `/members/summarize`
@@ -768,8 +780,7 @@ class Globals {
     constructor(){
         if(!mLoaded){
             /* constants */
-            mAvatarName = this.getAvatar()?.name
-                ?? 'MyLife'
+            mAvatarName = this.getAvatar()?.name ?? 'MyLife'
             mPlaceholder = `Type your message to ${ mAvatarName }...`
             /* elements */
             mChatAudioIcon = document.getElementById('audio-icon')
@@ -795,7 +806,7 @@ class Globals {
             mHelpType = document.getElementById('help-type') // pseudo-navigation: membership, interface, experiences, etc.
             mLogoutButton = document.getElementById('navigation-logout')
             mMainContent = document.getElementById('main-content')
-            mNavigation = document.getElementById('page-header')
+            mNavigation = document.getElementById('navigation-container')
             mNavigationHamburger = document.getElementById('hamburger')
             mNavigationHelp = document.getElementById('navigation-help')
             mNavigationHelpIcon = document.getElementById('navigation-help-icon')
@@ -811,7 +822,17 @@ class Globals {
             }
             if(mChatAudioIcon)
                 mSpeechInitialization(this.checkChatInput)
-            this.init()
+            /* required existence checks */
+            if(!mChatContainer || !mChatSystem || !mDatamanager || !mMainContent || !mPage)
+                console.error('Critical global elements missing:', {
+                    mChatContainer,
+                    mChatSystem,
+                    mDatamanager,
+                    mMainContent,
+                    mPage,
+                })
+            else
+                this.init()
         }
     }
     /* public functions */
@@ -905,7 +926,7 @@ class Globals {
     }
     /**
      * Creates an await button element for the user to interact with.
-     * @param {String} message - The text for button
+     * @param {string} message - The text for button
      * @returns (HTMLELement) - The await element
      */
     await(message){
@@ -937,8 +958,8 @@ class Globals {
     }
     /**
      * Consumes instruction object and performs the requested actions.
-     * @param {object} instruction - The instruction object: { command, id, input, inputs, item, itemId, livingMemoryId, summary, title, }
-     * @param {object} functions - Object with access to injected functions, populated by case
+     * @param {Object} instruction - The instruction object: { command, id, input, inputs, item, itemId, livingMemoryId, summary, title, }
+     * @param {Object} functions - Object with access to injected functions, populated by case
      * @returns {void}
      */
     enactInstruction(instruction, functions={}){
@@ -1093,7 +1114,7 @@ class Globals {
     /**
      * Returns the avatar object if poplated by on-page EJS script.
      * @todo - refactor to api call
-     * @returns {object} - The avatar object.
+     * @returns {Object} - The avatar object.
      */
     getAvatar(){
         const avatar = window?.mylifeAvatar
@@ -1226,8 +1247,8 @@ class Globals {
     }
     /**
      * Sets the chat input value and placeholder text.
-     * @param {String} value - The value to seed the chat input with.
-     * @param {String} placeholder - The placeholder to seed the chat input with
+     * @param {string} value - The value to seed the chat input with.
+     * @param {string} placeholder - The placeholder to seed the chat input with
      */
     seedInput(value, placeholder){
         this.chatInput = value
@@ -1248,11 +1269,12 @@ class Globals {
     /**
      * Toggles the chat input field.
      * @param {boolean} display - Whether or not to display the chat input field, defaults to `true`
+     * @param {boolean} eraseValue - Whether or not to erase the chat input field value when toggling, defaults to `true`
      * @param {DOMTokenList} classList - Class list of the chat input field to add or remove
      * @returns {void}
      */
-    toggleChatInput(display=true, classList){
-        mToggleChatInput(display, classList)
+    toggleChatInput(display=true, eraseValue=true, classList='slide-up'){
+        mToggleChatInput(display, eraseValue, classList)
     }
     /**
      * Toggles the visibility of an element with option to force state.
@@ -1270,7 +1292,7 @@ class Globals {
     }
     /**
      * Returns the URL parameters as an object.
-     * @returns {object} - The URL parameters as an object.
+     * @returns {Object} - The URL parameters as an object.
      */
     urlParameters(){
         const parameters = new URLSearchParams(window.location.search)
@@ -1291,6 +1313,18 @@ class Globals {
         return undashedString.replace(/ /g, '-').toLowerCase()
     }
     /* getters/setters */
+    get Avatar(){
+        if(!mAvatar)
+            this.Avatar = undefined
+        return mAvatar
+    }
+    set Avatar(avatar){
+        mAvatar = avatar
+            ?? window?.mylifeAvatar
+            ?? window?.mylifeAvatarData
+            ?? window?.avatar
+        this.chatInputPlaceholder = `Type your message to ${ mAvatar?.name ?? 'System Avatar' }`
+    }
     get ChatContainer(){
         return mChatContainer
     }
@@ -1387,7 +1421,7 @@ function mCheckChatInput(){
 }
 /**
  * Creates an await button element for the user to interact with.
- * @param {String} message - The text for button
+ * @param {string} message - The text for button
  * @returns (HTMLELement) - The await element
  */
 function mCreateAwait(message){
@@ -1812,6 +1846,8 @@ function mSetHelpType(event){
  * @returns {void}
  */
 function mShow(element, listenerFunction){
+    if(!element)
+        return
     element.addEventListener(
         'animationend',
         animationEvent=>mAnimationEnd(animationEvent, listenerFunction),
@@ -1871,7 +1907,7 @@ async function mSubmitHelp(event){
  * @param {string} helpRequest - The help request to submit.
  * @param {string} type - The type of help request.
  * @param {string} mbr_id - The member id of the requestor.
- * @returns {object} - The message response from the server.
+ * @returns {Object} - The message response from the server.
  */
 async function mSubmitHelpToServer(helpRequest, type='general', mbr_id){
     if(!helpRequest.trim().length)
@@ -1912,17 +1948,21 @@ function mToggleHelpSubmit(event){
 }
 /**
  * Toggles the chat input container based on `input` or other request.
- * @param {Boolean} display - Whether to display the chat input container
+ * @requires mChatInputContainer
+ * @requires mChatInputField
+ * @param {boolean} display - Whether to display the chat input container
  * @param {DOMTokenList} classList - Class list to add or remove from the chat input container
+ * @param {boolean} eraseValue - Whether or not to erase the chat input field value when toggling, defaults to `true`
  * @returns {void}
  */
-function mToggleChatInput(display, classList){
+function mToggleChatInput(display, eraseValue, classList){
+    if(eraseValue)
+        mChatInputField.value = null
     if(display){
-        mShow(mChatInputContainer)
         mChatInputField.focus()
         if(classList)
             mChatInputField.classList.add(classList)
-        mChatInputField.value = null
+        mShow(mChatInputContainer)
     } else {
         mHide(mChatInputContainer)
         mChatInputField.classList.remove('fade-in')
