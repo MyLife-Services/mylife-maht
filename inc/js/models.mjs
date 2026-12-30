@@ -6,6 +6,135 @@ const mBeing = `story`,
     mShareGratitude = `Thank you for letting us share this narrative with you! I hope you enjoyed it as much as I did.`,
     mShareScopes = ['group', 'members', 'private', 'public'],
     mVersion = 1.00
+class Campaign extends EventEmitter {
+    #activate = false
+    #being = 'campaign-instance'
+    #campaign
+    #closed
+    #connect = false
+    #factory
+    #id
+    #name
+    #container = process.env.MYLIFE_DB_CONTAINER_NAME_CAMPAIGNS
+    #partitionKey = 'campaign_id'
+    #partitionKeyValue
+    #platform
+    #reports = []
+    #sessionId
+    #variables
+    constructor(factory, sessionId){
+        super()
+        this.#factory = factory
+        this.#id = factory.newGuid
+        this.#sessionId = sessionId
+    }
+    /* public functions */
+    /**
+     * Called by `mFunction_campaignInitialize` in `tools.mjs` to initialize the campaign instance for the campaign tool function. This is where any campaign-specific initialization logic would go, such as setting up the initial state of the campaign, creating any necessary datacore entries, etc.
+     * @param {string} aid - The campaign id (aid) to initialize
+     * @param {string} adaid - The campaign ad id (adaid) to initialize
+     * @returns {Promise<Campaign>} - The initialized campaign instance
+     */
+    async init(aid, adaid){
+        this.#name = `campaign-instance_${ aid }_${ adaid }_${ this.mbr_id }`
+        this.#partitionKeyValue = aid
+        const { platforms, ...campaign } = await this.#factory.campaign(aid) ?? {}
+        this.#campaign = campaign
+        this.#closed = false
+        this.#platform = platforms?.[adaid]
+        this.#variables = {
+            ...this.#campaign?.variables,
+            ...this.#platform?.variables,
+        }
+        await this.#factory.campaignInstanceCreate(this) // save imprint
+        return this
+    }
+    async campaignActivate(report){
+        if(this.#closed)
+            return
+        this.#reports.push(report)
+        this.#activate = true
+        await this.save()
+    }
+    async campaignClose(report){
+        if(this.#closed)
+            return
+        this.#closed = true
+        this.#reports.push(report)
+        this.save() // no await
+    }
+    async campaignConnect(report){
+        if(this.#closed)
+            return
+        this.#reports.push(report)
+        this.#connect = true
+        await this.save()
+    }
+    async campaignInitialize(report){
+        if(this.#closed)
+            return
+        if(!this.#reports.length)
+            this.#reports.push(report)
+        await this.save()
+    }
+    async save(){
+        await this.#factory.campaignInstanceSave(this)
+    }
+    /* getters/setters */
+    get being(){
+        return this.#being
+    }
+    get campaign(){
+        return this.#campaign
+    }
+    get campaign_id(){
+        return this.#campaign.campaign_id
+    }
+    get closed(){
+        return this.#closed
+    }
+    get core(){
+        const obj = {
+            aid: this.#partitionKeyValue,
+            adaid: this.platform?.id,
+            being: this.being,
+            campaign: this.campaign,
+            campaign_id: this.campaign_id,
+            cid: this.id,
+            id: this.id,
+            name: this.#name,
+            platform: this.platform,
+            reports: this.reports,
+            variables: this.variables,
+        }
+        return obj
+    }
+    get id(){
+        return this.#id
+    }
+    get mbr_id(){
+        return this.#factory.mbr_id
+    }
+    get newGuid(){
+        return this.#factory.newGuid
+    }
+    get platform(){
+        return this.#platform
+    }
+    get reports(){
+        return this.#reports
+    }
+    get sessionId(){
+        return this.#sessionId
+    }
+    set sessionId(sid){
+        if(typeof sid === 'string' && sid.length && sid !== this.#sessionId) // KOA ctx.sessionId token
+            this.#sessionId = sid
+    }
+    get variables(){
+        return this.#variables
+    }
+}
 /**
  * @class - Consent
  * @extends EventEmitter
@@ -34,6 +163,8 @@ class Conversation extends EventEmitter {
     #mbr_id
     #messages = []
     #saved = false
+    #savedMessages = new WeakSet()
+    #saving = Promise.resolve()
     #thread
     #threads = new Set()
     #type
@@ -159,7 +290,7 @@ class Conversation extends EventEmitter {
     }
     /**
      * Sets the thread instance for the conversation.
-     * @param {object} thread - The thread instance
+     * @param {Object} thread - The thread instance
      * @returns {void}
      */
     setThread(thread){
@@ -175,7 +306,19 @@ class Conversation extends EventEmitter {
      * @returns {void}
      */
     async save(){
-        this.#saved = await mSaveConversation(this, this.#factory)
+        // queued because callers do not await; overlapping saves would send the same messages twice
+        this.#saving = this.#saving
+            .catch(_=>{})
+            .then(async _=>{
+                const unsaved = this.messages.filter(message=>!this.#savedMessages.has(message))
+                if(this.#saved && !unsaved.length)
+                    return
+                if(await mSaveConversation(this, unsaved, this.#factory)){
+                    unsaved.forEach(message=>this.#savedMessages.add(message))
+                    this.#saved = true
+                }
+            })
+        return this.#saving
     }
     /* public getters/setters */
     get being(){
@@ -284,7 +427,7 @@ class Conversation extends EventEmitter {
 /**
  * Message class
  * @class
- * @param {object} obj - The object to construct the message from
+ * @param {Object} obj - The object to construct the message from
  */
 class Message extends EventEmitter {
     #being='message'
@@ -326,7 +469,7 @@ class Message extends EventEmitter {
     }
     /**
      * Get the message in micro format for storage.
-     * @returns {object} - The message in micro format
+     * @returns {Object} - The message in micro format
      */
     get messageCore(){
         return {
@@ -390,7 +533,7 @@ class Item extends EventEmitter {
     #version
     /**
      * @constructor
-     * @param {object} item - Data object (optional)
+     * @param {Object} item - Data object (optional)
      * @param {Avatar} avatar - The Member Avatar instance
      */
     constructor(item, avatar){
@@ -459,8 +602,8 @@ class Item extends EventEmitter {
     }
     /**
      * Update the item with valid new data.
-     * @param {object} data - Data object to update instance
-     * @param {Boolean} save - Save the item after update, default: `true`
+     * @param {Object} data - Data object to update instance
+     * @param {boolean} save - Save the item after update, default: `true`
      * @returns {Promise<void>}
      */
     async update(data, save=true){
@@ -648,7 +791,7 @@ class Share extends EventEmitter {
     #voice
     /**
      * @constructor
-     * @param {object} share - The Share data core object
+     * @param {Object} share - The Share data core object
      * @returns {Share}
      */
     constructor(share){
@@ -680,7 +823,7 @@ class Share extends EventEmitter {
     /* public functions */
     /**
      * Initialize the share with the filled Share instance. This is the sanitized version of the Item.
-     * @param {object} shareData - The secondary share data
+     * @param {Object} shareData - The secondary share data
      * @returns {Promise<Share>}
      */
     init(shareData){
@@ -698,7 +841,7 @@ class Share extends EventEmitter {
     }
     /**
      * Accept the warnings for the share.
-     * @param {Boolean} acceptance - Acceptance of warnings
+     * @param {boolean} acceptance - Acceptance of warnings
      * @returns {void}
      */
     acceptWarnings(){
@@ -707,7 +850,7 @@ class Share extends EventEmitter {
     }
     /**
      * Add a variable to the share.
-     * @param {object} obj - Key/Value pair of variables to add to the share
+     * @param {Object} obj - Key/Value pair of variables to add to the share
      * @returns {void}
      */
     addVariable(obj){
@@ -721,8 +864,8 @@ class Share extends EventEmitter {
     }
     /**
      * Validate guess of Member name based on the input.
-     * @param {String} input - The input to validate against the Member name
-     * @returns {Boolean}
+     * @param {string} input - The input to validate against the Member name
+     * @returns {boolean}
      */
     guessMember(input){
         this.#guesses++
@@ -756,7 +899,7 @@ class Share extends EventEmitter {
     }
     /**
      * Save the Conversation to the member's datacore.
-     * @param {object} data - Data object describing fields to be saved (optional), defaults to allowable fields
+     * @param {Object} data - Data object describing fields to be saved (optional), defaults to allowable fields
      * @returns {Promise<void>}
      */
     async save(){
@@ -780,8 +923,8 @@ class Share extends EventEmitter {
     }
     /**
      * Update the share with valid new data.
-     * @param {object} data - Data object to update instance
-     * @param {Boolean} save - Save the share after update, default: `true`
+     * @param {Object} data - Data object to update instance
+     * @param {boolean} save - Save the share after update, default: `true`
      * @returns {Promise<void>}
      */
     async update(data, save=true){
@@ -905,6 +1048,65 @@ class Share extends EventEmitter {
             return this.#acceptWarnings
     }
 }
+/* export functions */
+/**
+ * Instantiates a new item and returns the item object.
+ * @param {Object} item - The item data
+ * @param {Avatar} Avatar - The Avatar instance
+ * @returns {Item} - The item object (or any extender class: Action, Entry, Issue, Memory, Stance, Value)
+ */
+function createItem(item, Avatar){
+    let Item
+    const {
+        assistantType,
+        content,
+        form,
+        id=Avatar.newGuid,
+        summary=content,
+        title='New Item',
+        type='memory',
+    } = item
+    item = {
+        ...item,
+        ...{ // validated fields
+            assistantType,
+            summary,
+            title,
+            type,
+        },
+        ...{ // forced fields
+            id,
+            mbr_id: Avatar.mbr_id,
+            name: `${ type }_${ form }_${ title.substring(0,64) }_${ Avatar.mbr_id }`,
+        }
+    }
+    try {
+        switch(type.toLowerCase()){
+            case 'action':
+                Item = new Action(item, Avatar)
+                break
+            case 'entry':
+                Item = new Entry(item, Avatar)
+                break
+            case 'issue':
+                Item = new Issue(item, Avatar)
+                break
+            case 'stance':
+                Item = new Stance(item, Avatar)
+                break
+            case 'value':
+                Item = new Value(item, Avatar)
+                break
+            case 'memory':
+            default:
+                Item = new Memory(item, Avatar)
+                break
+        }
+    } catch(error){
+        console.log('createItem()::error', error)
+    }
+    return Item
+}
 /* module functions */
 /**
  * Assigns content (from _message.message) to message object.
@@ -963,7 +1165,7 @@ function mAssignContent(obj){
  * @param {Guid} activeBotId - The Active Bot id property
  * @param {string} activeBotType - The Active Bot type property, defaults to 'server'
  * @param {number} processStartTime - The time the process started, defaults to function call
- * @returns {object} - The pruned message object
+ * @returns {Object} - The pruned message object
  */
 function mPruneMessage(message, type='chat', activeBotId, activeBotType='server', processStartTime=Date.now()){
     /* parse message */
@@ -994,11 +1196,12 @@ function mPruneMessage(message, type='chat', activeBotId, activeBotType='server'
 
 /**
  * Consumes a conversation object and uses supplied factory to (create/)save it to MyLife CosmosDB. Each session conversation is saved as a separate document, and a given thread may span many conversations, so cross-checking by thread_id will be required when rounding up and consolidating summaries for older coversations.
- * @param {AgentFactory} factory - Factory instance
  * @param {Conversation} Conversation - Conversation instance
- * @returns {Promise<void>}
+ * @param {Message[]} unsavedMessages - Messages not yet stored
+ * @param {AgentFactory} factory - Factory instance
+ * @returns {Promise<boolean>} - `true` if the write succeeded
  */
-async function mSaveConversation(Conversation, factory){
+async function mSaveConversation(Conversation, unsavedMessages, factory){
     const {
         being,
         bot_id,
@@ -1011,7 +1214,10 @@ async function mSaveConversation(Conversation, factory){
         thread,
         type,
     } = Conversation
-    const messages = Conversation.messages.map(message=>message.messageCore)
+    const messages = unsavedMessages
+        .map(message=>message.messageCore)
+        .reverse() // held newest-first; stored oldest-first
+        .sort((a, b)=>a.created_at-b.created_at)
     if(!isSaved){
         const _newConversation = {
             being,
@@ -1032,13 +1238,13 @@ async function mSaveConversation(Conversation, factory){
         id,
         { mbr_id, messages, }
     )
-    return !!updatedConversation
+    return !!updatedConversation?.id
 }
 /**
  * Validate a guess against a Member name.
- * @param {String} memberName - The Member name to validate
- * @param {String} input - The input to validate against Member name
- * @returns {Boolean}
+ * @param {string} memberName - The Member name to validate
+ * @param {string} input - The input to validate against Member name
+ * @returns {boolean}
  */
 function mValidateGuess(memberName, input){
     const nameWords = memberName.trim().toLowerCase().split(/\s+/)
@@ -1052,7 +1258,9 @@ function mValidateGuess(memberName, input){
 }
 /* exports */
 export {
+    createItem,
     Action,
+    Campaign,
     Conversation,
     Entry,
     Issue,

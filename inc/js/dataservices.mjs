@@ -104,8 +104,8 @@ class Dataservices {
 	//	public functions
 	/**
 	 * Upon MyLife account creation, generates `core` and saves to database.
-	 * @param {object} core - Data object containing member's initial core data from which avatar object will be derived
-	 * @returns {object} - The saved avatar data object
+	 * @param {Object} core - Data object containing member's initial core data from which avatar object will be derived
+	 * @returns {Object} - The saved avatar data object
 	 */
 	async addAvatar(core){
 		if(!this.isMyLife)
@@ -114,8 +114,8 @@ class Dataservices {
 	}
 	/**
 	 * Upon MyLife account creation, generates `core` and saves to database.
-	 * @param {object} core - Data object containing member's initial core data
-	 * @returns {object} - The core object
+	 * @param {Object} core - Data object containing member's initial core data
+	 * @returns {Object} - The core object
 	 */
 	async addCore(core){
 		const { id, mbr_id, } = core
@@ -166,17 +166,16 @@ class Dataservices {
 	/**
 	 * Get a bot specified by id or type.
 	 * @public
-	 * @param {string} id - The bot id.
-	 * @param {string} type - The bot type.
-	 * @returns {object} - The bot or `undefined` if no bot found.
+	 * @param {string} id - The bot id
+	 * @param {string} type - The bot type (optional)
+	 * @param {string} containerId - The container to use (optional)
+	 * @returns {Object} - The bot or `undefined` if no bot found
 	 */
-	async bot(id, type='personal-avatar'){
-		if(id){
-			return await this.getItem(id)
-		} else {
-			const bots = await this.bots(type)
-			return bots[0]
-		}
+	async bot(id, type='personal-avatar', containerId){
+		if(id?.length)
+			return await this.getItem(id, containerId)
+		const bots = await this.bots(type)
+		return bots[0]
 	}
 	/**
 	 * Gets all bots of a given type for a given member.
@@ -211,6 +210,27 @@ class Dataservices {
 			_type,
 			'system'
 		)
+	}
+	/**
+	 * Retrieves a specific campaign by its advertisement id and platform ad id.
+	 * @param {Guid} aid - Advertisement id
+	 * @returns {Object} - The campaign document object
+	 */
+	async campaign(aid){
+		const campaign = await this.getItem(aid, 'campaigns', aid)
+		return campaign
+	}
+	async campaignInstance(cid, campaign_id){
+		const campaign = await this.getItem(cid, 'campaigns', campaign_id)
+		return campaign
+	}
+	async campaignInstanceCreate(dataObj){
+		return await this.pushItem(dataObj, 'campaigns')
+	}
+	async campaignInstanceSave(dataObj){
+		const { campaign_id, id, } = dataObj
+		const savedcampaign = await this.patch(id, dataObj, 'campaigns', campaign_id)
+		return savedcampaign
 	}
     /**
      * Challenges access to a member ID via passphrase, running against a stored procedure in the database.
@@ -366,8 +386,8 @@ class Dataservices {
 	}
 	/**
 	 * Creates a new bot in the database.
-	 * @param {object} bot - The bot object to create
-	 * @returns {object} - The bot object
+	 * @param {Object} bot - The bot object to create
+	 * @returns {Object} - The bot object
 	 */
 	async createBot(bot){
 		/* validation */
@@ -440,7 +460,7 @@ class Dataservices {
 	}
 	/**
 	 * Returns the avatar associated with the member.
-	 * @returns {object} - The avatar document or `undefined` if no avatar found.
+	 * @returns {Object} - The avatar document or `undefined` if no avatar found.
 	 */
 	async getAvatar(){
 		const avatar = await this.getAvatars()
@@ -448,7 +468,7 @@ class Dataservices {
 	}
 	/**
 	 * Get all Member Avatars, but given 1-to-1 relationship, only returns first.
-	 * @returns {object} - The avatar document or `undefined` if no avatar found.
+	 * @returns {Object} - The avatar document or `undefined` if no avatar found.
 	 */
 	async getAvatars(){
 		const avatar = await this.getItems('avatar')
@@ -496,22 +516,22 @@ class Dataservices {
 	 * @async
 	 * @public
 	 * @param {string} id - The unique identifier for the item.
-	 * @param {string} container_id - The container to use, overriding default: `Members`.
+	 * @param {string} containerId - The container to use, overriding default: `Members`.
 	 * @param {string} mbr_id - The member id to use, overriding default.
 	 * @returns {Promise<Object>} The item corresponding to the provided ID.
 	 */
-	async getItem(id, container_id, mbr_id=this.mbr_id) {
-		if(!id)
+	async getItem(id, containerId, mbr_id=this.mbr_id) {
+		if(!id?.length)
 			return null
 		try{
 			return await this.#Datamanager.getItem(
 				id,
-				container_id,
+				containerId,
 				{ partitionKey: mbr_id, populateQuotaInfo: false, },
 			)
 		}
 		catch(error){
-			console.log('Dataservices::getItem()::error', error, id, mbr_id, container_id,)
+			console.log('Dataservices::getItem()::error', error, id, mbr_id, containerId)
 			return null
 		}
 	}
@@ -524,7 +544,7 @@ class Dataservices {
 	 * @param {string} value - Value to match.
 	 * @param {string} container_id - The container name to use, overriding default.
 	 * @param {string} _mbr_id - The member id to use, overriding default.
-	 * @returns {Promise<object>} An object (initial of arrau) matching the query parameters.
+	 * @returns {Promise<Object>} An object (initial of arrau) matching the query parameters.
 	 */
 	async getItemByField(being, field, value, container_id, _mbr_id=this.mbr_id){
 		const _item =  await this.getItemByFields(
@@ -543,7 +563,7 @@ class Dataservices {
 	 * @param {array} fields - Array of name/value pairs to select, format: [{name: `@${field}`, value: value}],
 	 * @param {string} container_id - The container name to use, overriding default.
 	 * @param {string} _mbr_id - The member id to use, overriding default.
-	 * @returns {Promise<object>} An object (initial of arrau) matching the query parameters.
+	 * @returns {Promise<Object>} An object (initial of arrau) matching the query parameters.
 	 */
 	async getItemByFields(being, fields, container_id, _mbr_id=this.mbr_id){
 		const _items =  await this.getItemsByFields(
@@ -560,7 +580,7 @@ class Dataservices {
 	 * @public
 	 * @param {string} being - The type of items to retrieve (almost always required; currently optional for collection retrieval by Assistant Type, as could have several different beings)
 	 * @param {array} [selects=[]] - Fields to select; if empty, selects all fields.
-	 * @param {Array<Object>} [paramsArray=[]] - Additional query parameters.
+	 * @param {Object[]} [paramsArray=[]] - Additional query parameters.
 	 * @param {string} container_id - The container name to use, overriding default.
 	 * @param {string} _mbr_id - The member id to use, overriding default.
 	 * @returns {Promise<Array>} An array of items matching the query parameters.
@@ -631,6 +651,14 @@ class Dataservices {
 		return await this.#Datamanager.hostedMembers(validations)
 	}
 	/**
+	 * Retrieves partition key paths for a given container.
+	 * @param {string} containerId - The name of the container
+	 * @returns {string[]} An array of partition key paths for the specified container
+	 */
+	partitionKeys(containerId){
+		return this.#Datamanager.partitionKeys(containerId)
+	}
+	/**
 	 * Patches an item by its ID with the provided data.
 	 * @async
 	 * @param {string} id - The unique identifier for the item to be patched
@@ -668,9 +696,13 @@ class Dataservices {
 		while(patchOperations.length){
 			patchBatches.push(patchOperations.splice(0, 10))
 		}
-		let endResult
+		let endResult,
+			currentEtag = etag
 		for(const batch of patchBatches){ // Perform the patch operation(s) for each batch
-			endResult = await this.patchItem(id, batch, containerId, partitionId ?? data?.mbr_id, etag)
+			endResult = await this.patchItem(id, batch, containerId, partitionId ?? data?.mbr_id, currentEtag)
+			if(!endResult?.id) // failed patch returns `{}`; stop so later batches don't apply on a stale state
+				break
+			currentEtag = endResult._etag // each successful patch issues a new etag
 		}
 		return endResult
 	}
@@ -678,7 +710,7 @@ class Dataservices {
 	 * Patches an item with the given data. The path for each patch operation is embedded in the data.
 	 * @async
 	 * @param {string} id - The unique identifier for the item to be patched
-	 * @param {Array<Object>} data - The data for patching, including the path and operation
+	 * @param {Object[]} data - The data for patching, including the path and operation
 	 * @param {string} containerId - The container to use, overriding default
 	 * @param {string} partitionId - The partition ID to use, overriding default
 	 * @param {string} etag - The ETag value for concurrency control, optional but recommended to prevent conflicts
@@ -692,7 +724,7 @@ class Dataservices {
      * @async
 	 * @public
      * @param {Object} data - The data to be pushed
-	 * @param {String} container_id - The container to push into
+	 * @param {string} container_id - The container to push into
      * @returns {Promise<Object>} The result of the push operation
      */
 	async pushItem(data, containerId){
@@ -724,7 +756,7 @@ class Dataservices {
 	 * Retrieves a share object and its associated item from the database.
 	 * @param {Guid} sid - The share id
 	 * @param {string} type - The share type
-	 * @returns {object} - The share object from database with Item in-built
+	 * @returns {Object} - The share object from database with Item in-built
 	 */
 	async share(sid, type){
 		const shared = await this.#Datamanager.share(sid, type)
@@ -743,8 +775,8 @@ class Dataservices {
 	}
 	/**
 	 * Sets a bot in the database.
-	 * @param {object} botData - The bot data to update
-	 * @returns {object} - The bot document
+	 * @param {Object} botData - The bot data to update
+	 * @returns {Object} - The bot document
 	 */
 	async updateBot(botData){
 		const { id, type: discardType='avatar', ...updateBotData } = botData
@@ -758,7 +790,7 @@ class Dataservices {
 	/**
 	 * Returns the registration record by Id.
 	 * @param {string} candidateId - Guid for registration record in system container.
-	 * @returns {object} - The registration document, if exists.
+	 * @returns {Object} - The registration document, if exists.
 	 */
 	async validateRegistration(candidateId){
 		const { mbr_id, } = this
@@ -784,12 +816,12 @@ class Dataservices {
 /**
  * Creates new avatar property data package to be consumed by Avatar class `constructor`. Defines critical avatar fields as: ["being", "id", "mbr_id", "name", "names", "nickname", "proxyBeing", "type"].
  * @module
- * @param {object} core - Datacore object, required properties below:
+ * @param {Object} core - Datacore object, required properties below:
  * @property {Guid} avatarId - Avatar id
  * @property {Guid} id - Member core id
  * @property {string} mbr_id - Member id
- * @param {object} Globals - Globals object
- * @returns {object} - Avatar property data package
+ * @param {Object} Globals - Globals object
+ * @returns {Object} - Avatar property data package
  */
 function mAvatarProperties(core, Globals){
 	const {

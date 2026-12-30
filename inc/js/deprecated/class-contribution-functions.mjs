@@ -50,7 +50,7 @@ async function mGetQuestions(_contribution, _openai){
  * Updates contribution object with incoming contribution data.
  * @module
  * @param {Contribution} _contribution - Contribution object
- * @param {object} _obj - Contribution data { category, contributionId, content??question??message }
+ * @param {Object} _obj - Contribution data { category, contributionId, content??question??message }
  * @returns {void}
  */
 function mUpdateContribution(_contribution, _obj){

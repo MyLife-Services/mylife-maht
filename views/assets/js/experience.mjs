@@ -331,7 +331,7 @@ function submitInput(event){
 /**
  * Adds or Moves a character lane to a specific chat/dialog div
  * @param {HTMLDivElement} dialogDiv - The chat div to append the character lane to, if null, uses system chat
- * @param {object} character - The character object.
+ * @param {Object} character - The character object.
  * @param {boolean} clearDialog - Whether to clear any existing dialog.
  */
 function mAddCharacterLane(dialogDiv, character, clearDialog=false){
@@ -784,7 +784,7 @@ function mEventInput(){
  * @private
  * @async
  * @requires mExperience
- * @param {object} memberInput - Member input in form of object
+ * @param {Object} memberInput - Member input in form of object
  * @param {Guid} xid - The experience id
  * @returns {Object[]} - Array of event objects
  */

@@ -82,7 +82,7 @@ async function init(){
 /**
  * Get active bot.
  * @public
- * @returns {object} - The active bot object.
+ * @returns {Object} - The active bot object.
  */
 function activeBot(){
     return mActiveBot
@@ -94,8 +94,8 @@ function activeTeam(){
  * Get default Action population from active bot.
  * @todo - remove hardcoding
  * @public
- * @returns {object} - The active bot default Action object
- * @param {object} instructions - The action object describing how to populate { button, callback, icon, status, text, thumb, }.
+ * @returns {Object} - The active bot default Action object
+ * @param {Object} instructions - The action object describing how to populate { button, callback, icon, status, text, thumb, }.
  * @property {string} button - The button text; if false-y, no button is displayed
  * @property {function} callback - The callback function to execute on button click
  * @property {string} icon - The icon class to display
@@ -160,7 +160,7 @@ async function getActiveTeam(){
  * Get specific bot by id (first) or type.
  * @param {string} type - The bot type, optional.
  * @param {Guid} id - The bot id, optional.
- * @returns {object} - The bot object.
+ * @returns {Object} - The bot object.
  */
 function getBot(type='personal-avatar', id){
     return mBot(id ?? type)
@@ -195,7 +195,7 @@ function getBotsByForm(form){
 /**
  * Get team by name or id.
  * @param {string|Guid} identifier - The team name or id to find, defaults to `mDefaultTeam`
- * @returns {object} - The team object: { active, allowCustom, allowProxy, allowedBotTypes, allowedItemTypes, collection, defaultActiveType, defaultTypes, description, id, name, primaryCollectionTypes, title, }
+ * @returns {Object} - The team object: { active, allowCustom, allowProxy, allowedBotTypes, allowedItemTypes, collection, defaultActiveType, defaultTypes, description, id, name, primaryCollectionTypes, title, }
  */
 function getTeam(identifier){
     return mTeams.find(team=>team.name===identifier || team.id===identifier)
@@ -293,7 +293,7 @@ async function updatePageBots(includeGreeting=false, dynamic=false){
  * Find bot in mBots by id.
  * @requires mBots
  * @param {string} type - The bot type or id
- * @returns {object} - The bot object
+ * @returns {Object} - The bot object
  */
 function mBot(type='avatar'){
     const heritageType = type.replace('personal-', '')
@@ -409,7 +409,7 @@ async function mBotNameChange(e){
  * Creates an options checkbox list for a bot options panel from bot option group data.
  * @private
  * @param {Guid} botId - The bot id (uuid), used as element id prefix
- * @param {object} options - The option object { id, label, options: { id, label, value, }, order, placeholder, range: { max, min, }, title, type, variable, }
+ * @param {Object} options - The option object { id, label, options: { id, label, value, }, order, placeholder, range: { max, min, }, title, type, variable, }
  * @returns {HTMLDivElement} - The options container element
  */
 function mBotOptionContainer(botId, options){
@@ -494,7 +494,7 @@ function mCloseTeamPopup(e){
 /**
  * Creates bot button for a bot buttons panel from bot button data.
  * @param {Guid} botId - The bot id (uuid)
- * @param {object} button - The button object { id, label, order, type, value, }
+ * @param {Object} button - The button object { id, label, order, type, value, }
  */
 function mCreateBotButton(botId, button){
     const { clearSystemChat=false, id, label, order, type, value } = button
@@ -569,7 +569,7 @@ function mCreateBotButtons(botId, buttons=[]){
  * @private
  * @requires mBots
  * @requires mBotIcon
- * @param {object} bot - The bot object from mBots
+ * @param {Object} bot - The bot object from mBots
  * @returns {HTMLDivElement} - The bot container element
  */
 async function mCreateBotContainer(bot){
@@ -662,7 +662,7 @@ async function mCreateBotContainer(bot){
 }
 /**
  * Creates a bot container for a proxy agent and appends it to the bot mount.
- * @param {object} proxyAgent - The proxy agent
+ * @param {Object} proxyAgent - The proxy agent
  * @returns {HTMLDivElement} - The proxy bot container element
  */
 function mCreateProxyBotContainer(proxyAgent){
@@ -1395,7 +1395,7 @@ async function mRetireChat(e){
  * Sets additional attributes on bot.
  * @private
  * @requires mActiveBot
- * @param {object} bot - The bot object
+ * @param {Object} bot - The bot object
  * @returns {void}
  */
 function mSetAttributes(bot=mActiveBot){
@@ -1407,7 +1407,7 @@ function mSetAttributes(bot=mActiveBot){
  * Sets bot container status bar based on bot, thread, and assistant population.
  * @private
  * @requires mActiveBot - active bot object, but can be undefined without error.
- * @param {object} bot - The bot object.
+ * @param {Object} bot - The bot object.
  * @returns {void}
  */
 function mSetStatusBar(bot){
@@ -1629,7 +1629,7 @@ async function mUpdateBotContainers(){
 }
 /**
  * Updates the bot container with specifics.
- * @param {object} bot - The bot object
+ * @param {Object} bot - The bot object
  * @returns {void}
  */
 function mUpdateBotContainer(bot) {
@@ -1641,7 +1641,7 @@ function mUpdateBotContainer(bot) {
 }
 /**
  * Update a bot checkbox structure with specifics.
- * @param {object} bot - The bot object
+ * @param {Object} bot - The bot object
  * @returns {void}
  */
 function mUpdateOptions(bot){

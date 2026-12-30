@@ -102,7 +102,7 @@
       "defaultProvider": "openai",
       "providers":[
           {
-            "model": "gpt-4.1-nano",
+            "model": "gpt-4.1-mini",
             "provider": "openai",
             "type": "chat",
             "version": "7.62.0"

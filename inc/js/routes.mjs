@@ -50,6 +50,7 @@ import {
 	alerts,
 	challenge,
 	collections,
+    configure,
 	evaluate,
 	feedback,
 	greetings,
@@ -152,6 +153,7 @@ _Router.post('/alphadog/mission/:mid', missionPlay)
 _Router.post('/bots/activate', activateBot)
 _Router.post('/bots/activate/:bid', activateBot)
 _Router.post('/challenge/:mid', challenge)
+_Router.post('/configure', configure)
 _Router.post('/help', help)
 _Router.post('/share/feedback/:sid', shareFeedback)
 _Router.post('/signup', signup)
@@ -280,15 +282,15 @@ _Router.use('/nanda', _nandaRouter.routes(), _nandaRouter.allowedMethods())
 /* modular functions */
 /**
  * Connects the routes to the router
- * @param {object} _Menu Menu object
- * @returns {object} Koa router object
+ * @param {Object} _Menu Menu object
+ * @returns {Object} Koa router object
  */
 function connectRoutes(_Menu){
 	return _Router
 }
 /**
  * Ensure member session is unlocked or return to select.
- * @param {object} ctx Koa context object
+ * @param {Object} ctx Koa context object
  * @param {function} next Koa next function
  * @returns {function} Koa next function
  */
@@ -312,7 +314,7 @@ async function memberValidation(ctx, next){
 }
 /**
  * Returns the member session logged in status
- * @param {object} ctx Koa context object
+ * @param {Object} ctx Koa context object
  * @returns {boolean} false if member session is locked, true if registered and unlocked
  */
 function status(ctx){ //	currently returns reverse "locked" status, could send object with more info
@@ -320,7 +322,7 @@ function status(ctx){ //	currently returns reverse "locked" status, could send o
 }
 /**
  * Returns the member session signup status
- * @param {object} ctx Koa context object
+ * @param {Object} ctx Koa context object
  * @returns {boolean} session user has signed up (t/f)
  */
 function status_signup(ctx){

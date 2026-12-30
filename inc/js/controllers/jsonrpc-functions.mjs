@@ -7,7 +7,7 @@ const mJsonRpcProtocolVersion = '2.0'
  * @param {Guid|null} id - The task/message ID
  * @param {string|null} method - The method to call
  * @param {object|null} params - The parameters to pass
- * @returns {object} - The JSON-RPC 2.0 formatted object
+ * @returns {Object} - The JSON-RPC 2.0 formatted object
  */
 function jsonrpcWrapper(id, method, params){
     return {
