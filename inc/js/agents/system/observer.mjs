@@ -1,5 +1,6 @@
 /* imports */
-import { pipeline, } from '@huggingface/transformers'
+import { mkdirSync, } from 'node:fs'
+import { env, pipeline, } from '@huggingface/transformers'
 /* module constants */
 const mConfig = {
 	exampleWeight: 0.5,
@@ -9,6 +10,17 @@ const mConfig = {
 	profileWeight: 0.35,
 	thresholds: { choiceCount: 3, choiceScore: 0.2, handoffMargin: 0.05, handoffScore: 0.35, }, // @todo: calibrate with test harness
 	topKExamples: 3,
+}
+const {
+	SYSTEM_MODEL_CACHE_DIR: mModelCacheDir='/home/data/models',
+} = process.env
+if(mModelCacheDir?.length){ // persistent absolute path (e.g. Azure Linux `/home/data/models`) so deploys/restarts do not re-download the model
+	try {
+		mkdirSync(mModelCacheDir, { recursive: true, })
+		env.cacheDir = mModelCacheDir
+	} catch(error){
+		console.log(`Observer::cannot use SYSTEM_MODEL_CACHE_DIR (${ mModelCacheDir }), using library default: ${ error.message }`)
+	}
 }
 /* module state: shared by every ObserverAgent instance, so the model and card embeddings load once per server process */
 const mCardEmbeddings = new Map()
@@ -21,15 +33,15 @@ let mExtractor
 class ObserverAgent {
 	/**
 	 * Ranks candidate bots for a request and recommends an action.
-	 * @param {Object} param - `{ callerBotId, candidates, cards, request, }`; `candidates` are `{ botId, name, type, }`, `cards` come from `BotFactory.botCards()`
+	 * @param {Object} param - `{ callerBotId, candidates, cards, excludedBotIds, request, }`; `candidates` are `{ botId, name, type, }`, `cards` come from `BotFactory.botCards()`
 	 * @returns {Promise<Object>} - `{ action, choices, margin, ranked, success, }`; `action` is one of `handoff`, `choose`, `none`; `choices` are the candidates to act on
 	 */
 	async observe(param={}){
-		const { callerBotId, candidates=[], cards=[], request, } = param
+		const { callerBotId, candidates=[], cards=[], excludedBotIds=[], request, } = param
 		if(!request?.length)
 			return { action: 'none', choices: [], margin: 0, ranked: [], success: false, }
 		const cardsByType = new Map(cards.map(card=>[card.type, card]))
-		const eligible = candidates.filter(candidate=>candidate.botId!==callerBotId && cardsByType.has(candidate.type))
+		const eligible = candidates.filter(candidate=>candidate.botId!==callerBotId && !excludedBotIds.includes(candidate.botId) && cardsByType.has(candidate.type))
 		if(!eligible.length)
 			return { action: 'none', choices: [], margin: 0, ranked: [], success: true, }
 		const [requestEmbedding] = await mEmbed([request])
@@ -58,6 +70,7 @@ class ObserverAgent {
 			})
 		}
 		ranked.sort((a, b)=>b.score-a.score)
+		console.log(`Observer::ranked for "${ request }":\n` + ranked.map(r=>`  ${ r.name }/${ r.type }: score=${ r.score.toFixed(3) } (profile=${ r.profileScore.toFixed(3) }, examples=${ r.exampleScore.toFixed(3) }, keyword=${ r.keywordScore.toFixed(3) })`).join('\n'))
 		const margin = ranked.length>1
 			? ranked[0].score - ranked[1].score
 			: ranked[0].score
@@ -72,6 +85,7 @@ class ObserverAgent {
 			: action==='choose'
 				? ranked.filter(({ score, })=>score>=choiceScore).slice(0, choiceCount)
 				: []
+		console.log(`Observer::action=${ action }, margin=${ margin.toFixed(3) }, thresholds=${ JSON.stringify(mConfig.thresholds) }`)
 		return { action, choices, margin, ranked, success: true, }
 	}
 }
@@ -85,8 +99,10 @@ function mCardEmbedding(card){
 	const key = `${ card.id }@${ card.version ?? 0 }`
 	if(!mCardEmbeddings.has(key)){
 		const embedding = (async ()=>{
+			const embedStart = Date.now()
 			const examples = card.skills.flatMap(skill=>skill.examples ?? [])
 			const [profile, ...exampleEmbeddings] = await mEmbed([mProfileText(card), ...examples])
+			console.log(`Observer::card embedded ${ key }: 1 profile + ${ examples.length } examples in ${ Date.now() - embedStart }ms`)
 			return { examples: exampleEmbeddings, profile, }
 		})()
 		embedding.catch(()=>mCardEmbeddings.delete(key)) // do not cache failure
@@ -101,17 +117,39 @@ function mDot(a, b){
 	return sum
 }
 /**
+ * Loads (once per process) the shared embedding model, retrying transient network failures (e.g. ECONNRESET) with backoff; a final failure is not cached, so the next request tries again.
+ * @returns {Promise<Function>} - The feature-extraction pipeline
+ */
+function mExtractorLoad(){
+	if(!mExtractor){
+		console.log(`Observer::loading embedding model ${ mConfig.modelName }, cache: ${ env.cacheDir }`)
+		const loadStart = Date.now()
+		mExtractor = (async ()=>{
+			const attempts = 3
+			for(let attempt = 1; ; attempt++){
+				try {
+					const extractor = await pipeline('feature-extraction', mConfig.modelName)
+					console.log(`Observer::embedding model ready in ${ Date.now() - loadStart }ms`)
+					return extractor
+				} catch(error){
+					console.log(`Observer::model load attempt ${ attempt }/${ attempts } failed: ${ error?.cause?.code ?? error?.message }`)
+					if(attempt>=attempts)
+						throw error
+					await new Promise(resolve=>setTimeout(resolve, 1000 * 2 ** attempt))
+				}
+			}
+		})()
+		mExtractor.catch(()=>{ mExtractor = undefined })
+	}
+	return mExtractor
+}
+/**
  * Embeds texts with the shared model; vectors are L2-normalized so dot product is cosine similarity.
  * @param {string[]} texts - Texts to embed
  * @returns {Promise<number[][]>} - One vector per text
  */
 async function mEmbed(texts){
-	mExtractor ??= pipeline('feature-extraction', mConfig.modelName)
-		.catch(error=>{
-			mExtractor = undefined // allow retry on next request
-			throw error
-		})
-	const extractor = await mExtractor
+	const extractor = await mExtractorLoad()
 	const output = await extractor(texts, { normalize: true, pooling: mConfig.pooling, })
 	return output.tolist()
 }
@@ -153,7 +191,24 @@ function mWeightedTopK(scores){
 			: [1]
 	return scores.reduce((total, score, index)=>total + score * weights[index], 0)
 }
+/**
+ * Preloads the embedding model and the routing-card embeddings in the background, so the first member request does not pay for it. Never throws; failures are logged and retried on first use.
+ * @param {Object[]} cards - Routing cards (`BotFactory.botCards()`)
+ * @returns {Promise<void>}
+ */
+async function warmObserver(cards=[]){
+	const warmStart = Date.now()
+	console.log(`Observer::warm-up started for ${ cards.length } routing card(s): ${ cards.map(({ id, version, })=>`${ id }@${ version }`).join(', ') || 'none' }`)
+	try {
+		await mExtractorLoad()
+		await Promise.all(cards.map(card=>mCardEmbedding(card)))
+		console.log(`Observer::warm-up complete in ${ Date.now() - warmStart }ms; first request will not wait`)
+	} catch(error){
+		console.log(`Observer::warm-up failed (will retry on first use): ${ error?.cause?.code ?? error?.message }`)
+	}
+}
 /* exports */
 export {
 	ObserverAgent,
+	warmObserver,
 }
