@@ -39,12 +39,12 @@ class ConnectorAgent {
     /* public functions */
     /**
      * Create a proxy bot from external agent card URL.
-     * @param {object} botData - The bot data
-     * @property {object} auth - The authentication data, if required
+     * @param {Object} botData - The bot data
+     * @property {Object} auth - The authentication data, if required
      * @property {string} id - The teamId agent is assigned to
      * @property {string} type - only 'proxy' supported
      * @property {string} url - The external A2A *agent card* URL
-     * @returns {Promise<object>} - The created proxy bot data
+     * @returns {Promise<Object>} - The created proxy bot data
      */
     async createProxy(botData){
         const { url, } = botData
@@ -65,7 +65,7 @@ class ConnectorAgent {
     /**
      * Refresh a proxy bot's data from external agent card URL.
      * @param {string} url - The external A2A *agent card* URL
-     * @returns {Promise<object>} - The refreshed bot data
+     * @returns {Promise<Object>} - The refreshed bot data
      */
     async refreshProxy(url){
         if(!this.globals.isValidUrl(url))

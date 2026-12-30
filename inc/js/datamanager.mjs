@@ -23,6 +23,7 @@ class Datamanager {
 		this.#partitionId = _config.members.container.partitionId
 		this.#coreId = _config.members.container?.coreId ?? this.#partitionId.split('|')[1]
 		this.#containers = {
+			campaigns: this.database.container(_config.campaigns.container.id),
 			members: this.database.container(_config.members.container.id),
 			registration: this.database.container(_config.registration.container.id),
 			shares: this.database.container(_config.shares.container.id),
@@ -35,7 +36,16 @@ class Datamanager {
 	}
 	/* initialize */
 	async init() {
-		//	assign core
+		for(const [name, container] of Object.entries(this.#containers)){ // set partition-keys for all containers
+			try{
+				const { resource, } = await container.read()
+				const paths = resource.partitionKey?.paths ?? []
+				const cleanPaths = paths.map(path=>path.replace(/^\/|\/$/g, ''))
+				container._pkPaths = cleanPaths
+			} catch(err) {
+				console.log(`Datamanager::init()::error reading container ${name}:`, err)
+			}
+		}
 		this.#core = await this.#containers['members']
 			.item(
 				this.#coreId,
@@ -63,8 +73,8 @@ class Datamanager {
 	 * Deletes a specific item from container.
 	 * @param {guid} id - The item id to delete.
 	 * @param {string} containerId - The container to use, defaults to `this.containerDefault`
-	 * @param {object} options - The request options, defaults to `this.requestOptions`
-	 * @returns {Boolean} - Whether operation was successful and item was deleted, i.e., has no resource
+	 * @param {Object} options - The request options, defaults to `this.requestOptions`
+	 * @returns {boolean} - Whether operation was successful and item was deleted, i.e., has no resource
 	 */
 	async deleteItem(id, containerId=this.containerDefault, partitionId=this.#partitionId){
 		const { resource } = await this.#containers[containerId]
@@ -76,8 +86,8 @@ class Datamanager {
 	 * Retreives specific item from container.
 	 * @param {guid} id - The item id to retrieve. 
 	 * @param {string} containerId - The container to use, defaults to `this.containerDefault`.
-	 * @param {object} options - The request options, defaults to `this.requestOptions`.
-	 * @returns {object} The document JSON item retrieved.
+	 * @param {Object} options - The request options, defaults to `this.requestOptions`.
+	 * @returns {Object} The document JSON item retrieved.
 	 */
 	async getItem(id, containerId=this.containerDefault, options=this.requestOptions){	//	quick, inexpensive read; otherwise use getItems
 		const partitionKey = options?.partitionKey
@@ -129,10 +139,18 @@ class Datamanager {
 		return documents
 	}
 	/**
+	 * Retrieves partition key paths for a given container.
+	 * @param {string} containerId - The name of the container
+	 * @returns {string[]} An array of partition key paths for the specified container
+	 */
+	partitionKeys(containerId){
+		return this.#containers[containerId]?._pkPaths ?? []
+	}
+	/**
 	 * Patches an item with the given data. The path for each patch operation is embedded in the data.
 	 * @async
 	 * @param {string} id - The unique identifier for the item to be patched
-	 * @param {Array<Object>} patches - The data for patching, including the path and operation
+	 * @param {Object[]} patches - The data for patching, including the path and operation
 	 * @param {string} containerId - The container to use, overriding default
 	 * @param {string} partitionId - The partition ID to use, overriding default
 	 * @param {string} etag - The ETag value for concurrency control, optional but recommended to prevent conflicts
@@ -161,9 +179,9 @@ class Datamanager {
 	}
 	/**
 	 * Pushes an item into a container.
-	 * @param {object} item - The item to push into the container.
-	 * @param {String} containerId - The container to push the item into, defaults to `this.containerDefault`.
-	 * @returns {Promise<object>} - The document JSON item pushed.
+	 * @param {Object} item - The item to push into the container.
+	 * @param {string} containerId - The container to push the item into, defaults to `this.containerDefault`.
+	 * @returns {Promise<Object>} - The document JSON item pushed.
 	 */
 	async pushItem(item, containerId=this.containerDefault){
 		/* validate item */
@@ -182,7 +200,7 @@ class Datamanager {
 	/**
 	 * Retrieves a share object and its associated item from the database.
 	 * @param {Guid} sid - The share id
-	 * @returns {object} - The share object from database with Item in-built
+	 * @returns {Object} - The share object from database with Item in-built
 	 */
 	async share(sid){
 		const { resource: shareItem } = await this.#containers['shares']
@@ -193,7 +211,7 @@ class Datamanager {
 	/**
 	 * Registers a new candidate to MyLife membership
 	 * @public
-	 * @param {object} _candidate { 'avatarName': string, 'email': string, 'humanName': string, }
+	 * @param {Object} _candidate { 'avatarName': string, 'email': string, 'humanName': string, }
 	 */
 	async registerCandidate(_candidate){
 		const { resource: doc } = await this.#containers['registration']

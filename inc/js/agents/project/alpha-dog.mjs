@@ -142,7 +142,7 @@ class Mission extends EventEmitter {
      * @async
      * @param {string} missionId - The Mission id
      * @param {string} stepId - The Step id
-     * @param {object} eventData - The event data to process
+     * @param {Object} eventData - The event data to process
      */
     async play(eventData){
         const { done=false, id, message, } = eventData

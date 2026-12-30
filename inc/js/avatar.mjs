@@ -1,19 +1,18 @@
 /* imports */
 import path from 'path'
 import EventEmitter from 'events'
-import { Marked } from 'marked'
 import { fileURLToPath } from 'url'
 import initRouter from './routes.mjs'
-import { Message, } from './models.mjs'
 import AlphaDog from './agents/project/alpha-dog.mjs'
 import AssetAgent from './agents/system/asset-agent.mjs'
 import BotAgent from './agents/system/bot-agent.mjs'
 import CollectionsAgent from './agents/system/collections-agent.mjs'
 import ConnectorAgent from './agents/system/connector-agent.mjs'
-import { Action, Entry, Issue, Item, Memory, Stance, Value, } from './models.mjs'
+import { createItem, Campaign, Item, Message, } from './models.mjs'
 import EvolutionAgent from './agents/system/evolution-agent.mjs'
 import { ExperienceAgent, ShareAgent, } from './agents/system/experience-agent.mjs'
 import LLMServices from './llm.mjs'
+import { runFunctionCall } from "./services/tools.mjs"
 import { mcpClientAllowsDirectory, mcpClientAllowsRequest, mcpClientRequest, } from './controllers/mcp-functions.mjs'
 /* module constants */
 const __dirpath = fileURLToPath(import.meta.url)
@@ -22,15 +21,6 @@ const mAllowSave = JSON.parse(
         ?? 'false'
 )
 const mDefaultRoutinePath = path.resolve(path.dirname(__dirpath), '..', 'json-schemas/routines/') + '/'
-const mItemMap = {
-    Action,
-    Entry,
-    Issue,
-    Item,
-    Memory,
-    Stance,
-    Value,
-}
 const mJsonRpcVersion = process.env.MCP_JSONRPC_Version,
     mJsonRpcProtocolVersion = process.env.MCP_JSONRPC_Protocol_Version,
     mMcpConstant = 'mylife-constant.'
@@ -402,6 +392,7 @@ class Avatar extends EventEmitter {
     }
     #mode = 'standard' // interface-mode from module `mAvailableModes`
     #nickname // avatar nickname, need proxy here as g/setter is "complex"
+    #sessionId
     #setupComplete
     #ShareAgent
     #vectorstoreId // vectorstore id for avatar
@@ -444,7 +435,7 @@ class Avatar extends EventEmitter {
      * @external
      * @param {string} message - The chat message content
      * @param {Guid} itemId - The active collection-item id (optional)
-     * @returns {object} - The response object { instruction, responses, success, }
+     * @returns {Object} - The response object { instruction, responses, success, }
     */
     async chat(message, itemId){
         if(!message)
@@ -476,7 +467,7 @@ class Avatar extends EventEmitter {
      * @external
      * @param {Guid} itemId - The active collection-item id for the living memory
      * @param {boolean} respond - Whether to return the Response Object (false when called by llm)
-     * @returns {object} - The response object { instruction, item, responses, success, }
+     * @returns {Object} - The response object { instruction, item, responses, success, }
      */
     async endMemory(itemId){
         if(!this.#livingMemory)
@@ -503,7 +494,7 @@ class Avatar extends EventEmitter {
      * Manages a collection item's functionality.
      * @external
      * @param {Object} item - The item data object
-     * @param {String} method - The http method used to indicate response
+     * @param {string} method - The http method used to indicate response
      * @returns {Promise<Object>} - Returns { instruction, item, responses, success, }
      */
     async item(itemData, method='get', raw=false){
@@ -531,7 +522,7 @@ class Avatar extends EventEmitter {
             }
             case 'post': { /* create */
                 message.message = `I encountered an error while creating: "${ title ?? itemId }".`
-                Item = mItem(itemData, this, this.#llmServices)
+                Item = createItem(itemData, this)
                 success = !!Item && globals.isValidGuid(Item?.id)
                 if(!success)
                     break
@@ -548,7 +539,7 @@ class Avatar extends EventEmitter {
                 const itemDatabase = await this.#factory.item(itemId)
                 if(!itemDatabase)
                     break
-                Item = await mItem(itemDatabase, this, this.#llmServices)
+                Item = await createItem(itemDatabase, this)
                 success = !!Item && globals.isValidGuid(Item?.id)
                 if(!success)
                     break
@@ -565,7 +556,7 @@ class Avatar extends EventEmitter {
                 const itemDatabase = await this.#factory.item(itemId)
                 if(!itemDatabase)
                     break
-                Item = await mItem(itemDatabase, this, this.#llmServices)
+                Item = createItem(itemDatabase, this)
                 success = !!Item && globals.isValidGuid(Item?.id)
                 break
             }
@@ -585,7 +576,7 @@ class Avatar extends EventEmitter {
      * Migrates a chat conversation from an old thread to a newly created conversation thread.
      * @external
      * @param {string} botId - The bot id
-     * @returns {object} - The response object { instruction, responses, success, }
+     * @returns {Object} - The response object { instruction, responses, success, }
      */
     async migrateChat(botId){
         return await this.retireBot(botId) /* currently retireBot is the same as migration, since the bot continues to have a conversation */
@@ -594,7 +585,7 @@ class Avatar extends EventEmitter {
      * Given an itemId, obscures aspects of contents of the data record. Obscure is a vanilla function for MyLife, so does not require intervening intelligence and relies on the factory's modular LLM. **Note**: the response is captured midway through the process and stored in Avatar.backupResponses.
      * @external
      * @param {Guid} iid - The item id
-     * @returns {object} - The standard response object { instruction, responses, success, }
+     * @returns {Object} - The standard response object { instruction, responses, success, }
      */
     async obscure(iid){
         const success = await this.#factory.obscure(iid, this)
@@ -604,7 +595,7 @@ class Avatar extends EventEmitter {
      * Member request to retire a bot.
      * @external
      * @param {Guid} botId - The id of Bot to retire
-     * @returns {object} - The Response object: { instruction, responses, success, }
+     * @returns {Object} - The Response object: { instruction, responses, success, }
      */
     async retireBot(botId){
         const bot = this.bot(botId)
@@ -641,7 +632,7 @@ class Avatar extends EventEmitter {
      * Currently only proxy for `migrateChat`.
      * @external
      * @param {string} botId - Bot id with Conversation to retire
-     * @returns {object} - The response object { instruction, responses, success, }
+     * @returns {Object} - The response object { instruction, responses, success, }
      */
     async retireChat(botId){
         const message = {
@@ -693,7 +684,7 @@ class Avatar extends EventEmitter {
     /**
      * Accepts share warnings and plays the shared memory.
      * @param {Guid} instanceId - The share instance id
-     * @returns {Boolean} - Whether or not warnings were accepted
+     * @returns {boolean} - Whether or not warnings were accepted
      */
     acceptShareWarnings(instanceId){
         const response = this.#ShareAgent.acceptWarnings(instanceId)
@@ -702,14 +693,14 @@ class Avatar extends EventEmitter {
     /**
      * Returns a specific alert.
      * @param {Guid} aid - The alert id
-     * @returns {Promise<object>} - The alert object
+     * @returns {Promise<Object>} - The alert object
      */
 	async alert(aid){
 		return this.#factory.getAlert(aid)
 	}
     /**
      * Returns all alerts of a certain type for the member/visitor.
-     * @param {String} type - The type of alert
+     * @param {string} type - The type of alert
      * @returns {Promise<object[]>} - The array of alerts
      */
 	async alerts(type){
@@ -725,7 +716,7 @@ class Avatar extends EventEmitter {
 	}
     /**
      * Creates AlphaDog instance.
-     * @param {object} data - The data object for AlphaDog (originally `ctx.request.body`)
+     * @param {Object} data - The data object for AlphaDog (originally `ctx.request.body`)
      * @param {string} method - The method used for request (originally `ctx.request.method`)
      * @returns {Promise<void>} - The response object
      */
@@ -754,7 +745,7 @@ class Avatar extends EventEmitter {
 	/**
 	 * Retrieves Bot instance by id or type, defaults to personal-avatar.
 	 * @param {Guid} botId - The Bot id (optional, defaults to avatar)
-	 * @param {String} botType - The Bot type (optional, defaults to avatar)
+	 * @param {string} botType - The Bot type (optional, defaults to avatar)
 	 * @returns {Promise<Bot>} - The Bot instance
 	 */
     bot(botId, botType){
@@ -783,7 +774,7 @@ class Avatar extends EventEmitter {
      * Grants or revokes access to a proxy Agent for a specific MyLife bot.
      * @param {Guid} proxyId - The proxy Agent id
      * @param {Guid} botId - The Bot id
-     * @param {Boolean} grant - Whether to grant or revoke access
+     * @param {boolean} grant - Whether to grant or revoke access
      * @returns {Promise<Boolean>} - Whether the operation was successful
      */
     async botProxyAccess(proxyId, botId, grant){
@@ -792,8 +783,8 @@ class Avatar extends EventEmitter {
     }
     /**
      * Creates a proxy bot for external A2A agent interaction. Currently for NANDA test.
-     * @param {object} botData - The bot data object
-     * @returns {Promise<object>} - The response object
+     * @param {Object} botData - The bot data object
+     * @returns {Promise<Object>} - The response object
      */
     async botProxyCreate(botData){
         const { id: teamId, ...data } = botData
@@ -808,7 +799,7 @@ class Avatar extends EventEmitter {
     /**
      * Refreshes the endpoint of a proxy bot by calling the connector agent's refresh function, which pings the external A2A agent for an updated endpoint and updates the proxy bot in place with the new endpoint. Currently for NANDA test.
      * @param {Guid} proxyId - The proxy Agent id
-     * @returns {Promise<object>} - The response object with updated bot instance
+     * @returns {Promise<Object>} - The response object with updated bot instance
      */
     async botProxyRefresh(proxyId){
         const Proxy = this.#botAgent.bot(proxyId)
@@ -875,21 +866,95 @@ class Avatar extends EventEmitter {
                         }
                     }
                     default:
-                        const Item = mItem(item, this, this.#llmServices)
+                        const Item = createItem(item, this)
                         return Item.item
                 }
             })
         return collections
     }
     /**
+     * Configures the avatar's active bot and related settings based on provided parameters such as bot id, advertisement id, platform id, member id, etc. This function retrieves the active bot's configuration and applies any relevant advertisement or platform-specific variables to the bot's prompt variables. It returns a response object containing the active bot, instructions, missions, responses, routine, success status, variables, version, and version update information.
+     * @param {Object} params - The parameters for configuring the avatar, which may include:
+     *   - adaid: Advertisement id (optional)
+     *   - aid: Advertisement id (optional)
+     *   - bid: Bot id (optional)
+     *   - mbr: Member id (optional)
+     *   - mid: Member id (optional)
+     *   - vld: Validation id (optional)
+     *   - type: Type of configuration (optional)
+     * @returns {Promise<Object>} - The response object containing the configuration details.
+     */
+    async configure(params={}, session={}){
+        const { adaid, aid, bid, mbr, mid, vld, type, ...rest } = params
+        const response = {
+            activeBot: undefined,
+            instructions: undefined,
+            missions: undefined,
+            responses: [{
+                agent: 'avatar',
+                message: `I'm sorry, I experienced an error while trying to load and configure my settings. Please try again later, and if the problem persists, contact support.`,
+                role: 'system',
+                type: 'greeting',
+            }],
+            routine: undefined,
+            success: false,
+            variables: { ...rest },
+            version: undefined,
+        }
+        const activeBot = this.#botAgent.bot(bid ?? this.activeBotId, undefined, true) // shared bot from `.bots` only, never loaded elsewhere
+        if(!activeBot)
+            return response
+        session.activeBotId = activeBot.id // visitor's active bot lives in the session; the shared active bot is not changed
+        const activeBotResponse = {
+            activeItemId: activeBot.activeItemId ?? null,
+            instructions: [],
+            version: activeBot.botVersion,
+        }
+        activeBot.promptVariables = rest // cascade-01: raw URL params, lowest priority
+        response.success = true
+        response.activeBot = activeBot.botCore
+        let requestGreeting
+        if(aid?.length){
+            const { being: campaignBeing, campaign_id: campaign_id, content: campaignContent, id: campaignId, mbr_id: campaignMemberId, name: campaignName, platforms: campaignPlatforms, title: campaignTitle, variables: campaignVariables, ...restCampaign } = await this.#factory.campaign(aid) ?? {}
+            if(typeof campaignVariables === 'object' && Object.keys(campaignVariables)?.length)
+                activeBot.promptVariables = campaignVariables // cascade-02: campaign variables
+            const { copy: campaignPlatformCopy, greeting: campaignPlatformGreeting, id: campaignPlatformId, name: campaignPlatformName, site: campaignPlatformSite, variables: campaignPlatformVariables, } = campaignPlatforms?.[adaid] ?? {}
+            if(typeof campaignPlatformVariables === 'object' && Object.keys(campaignPlatformVariables)?.length)
+                activeBot.promptVariables = campaignPlatformVariables // cascade-03: campaign platform variables
+            const { id: advertId, platforms={}, variables=[], ...advertisement } = activeBot.ads?.[aid] ?? {}
+            if(!!advertisement)
+                activeBot.promptVariables = advertisement // cascade-04: bot advertisement incidental variables
+            if(variables?.length)
+                activeBot.promptVariables = variables // cascade-05: Bot advertisement defined variables
+            const { copy, greeting: platformGreeting, id: platformId, name, site, variables: platformVariables, ...platform } = platforms?.[adaid]
+                    ?? platforms?.[0] // case of array
+                    ?? Object.values(platforms ?? {})?.[0] // case of object
+                    ?? {}
+            activeBot.promptVariables = platform // cascade-06: Bot platform advertisement incidental variables
+            activeBot.promptVariables = platformVariables // cascade-07: Bot platform advertisement defined variables
+            activeBot.promptVariables.aid = aid
+            activeBot.promptVariables.adaid = adaid
+            requestGreeting = platformGreeting ?? requestGreeting
+            const { responses, routine, } = await this.#botAgent.greeting(true, requestGreeting, activeBot)
+            Object.assign(activeBotResponse, { routine, })
+            activeBotResponse.responses = responses.map(response=>new Message(response, activeBot, 'greeting').message)
+        } else {
+            const { responses, routine, } = await this.#botAgent.greeting(false, undefined, activeBot)
+            Object.assign(activeBotResponse, { routine, })
+            activeBotResponse.responses = responses.map(response=>new Message(response, activeBot, 'greeting').message)
+        }
+        Object.assign(response, activeBotResponse)
+        return response
+    }
+    /**
      * Start a new conversation.
-     * @param {String} type - The type of conversation, defaults to `chat`
-     * @param {String} form - The form of conversation, defaults to `member-avatar`
-     * @param {String} mbr_id - The member id (optional)
+     * @param {string} type - The type of conversation, defaults to `chat`
+     * @param {string} form - The form of conversation, defaults to `member-avatar`
+     * @param {string} mbr_id - The member id (optional)
      * @returns {Promise<Conversation>} - The Conversation instance
      */
-	async conversationStart(type='chat', form='member-avatar', mbr_id){
-        const Conversation = await this.#botAgent.conversationStart(type, form, undefined, undefined, mbr_id)
+	async conversationStart(type='chat', form='member-avatar', mbr_id, Bot){
+        const Conversation = await this.#botAgent.conversationStart(type, form, Bot, undefined, mbr_id)
         return Conversation
     }
     /**
@@ -905,7 +970,7 @@ class Avatar extends EventEmitter {
     /**
      * Deletes a chat conversation from llm and memory.
      * @param {Conversation} Conversation - The conversation instance to delete
-     * @param {Boolean} localDelete - Whether to delete locally or from database, defaults to `true`
+     * @param {boolean} localDelete - Whether to delete locally or from database, defaults to `true`
      * @returns {Promise<String>} - The deleted conversation instance id
      */
     async deleteChat(Conversation, localDelete=true){
@@ -923,8 +988,8 @@ class Avatar extends EventEmitter {
 	/**
 	 * Submits a new diary or journal entry to MyLife. Currently called both from API _and_ LLM function.
      * @todo - deprecate to `item` function
-	 * @param {object} entry - Entry item object
-	 * @returns {object} - The entry document from Cosmos
+	 * @param {Object} entry - Entry item object
+	 * @returns {Object} - The entry document from Cosmos
 	 */
 	async entry(entry){
 		const defaultForm = 'journal'
@@ -957,8 +1022,8 @@ class Avatar extends EventEmitter {
     /**
      * Starts, continues or resumes a specific experience.
      * @param {Guid} xid - The experience id
-     * @param {object} memberInput - Member input object
-     * @returns {object} - The frontend response object: { error, experience, instruction, success, }
+     * @param {Object} memberInput - Member input object
+     * @returns {Object} - The frontend response object: { error, experience, instruction, success, }
      */
     async experience(xid, memberInput){
         const Experience = await this.#experienceAgent.experience(xid, memberInput)
@@ -991,10 +1056,10 @@ class Avatar extends EventEmitter {
     /**
      * Submits message content and id feedback to bot.
      * @todo - message id's not passed to frontend, but need to identify content in order to identify accurate bot, not just active bot. Given situation at the moment, it should be elucidating anyhow, and most likely will be a single bot, not to mention things that don't differentiate bots, such as tone or correctness.
-     * @param {String} message_id - Ideally LLM message id
-     * @param {Boolean} isPositive - Positive or negative feedback, defaults to `true`
-     * @param {String} message - Message content (optional)
-     * @returns {Boolean} - Whether feedback was saved successfully
+     * @param {string} message_id - Ideally LLM message id
+     * @param {boolean} isPositive - Positive or negative feedback, defaults to `true`
+     * @param {string} message - Message content (optional)
+     * @returns {boolean} - Whether feedback was saved successfully
      */
     async feedback(message_id, isPositive, message){
         const feedback = await this.activeBot.feedback(message_id, isPositive, message)
@@ -1004,7 +1069,7 @@ class Avatar extends EventEmitter {
     /**
      * Returns a generic bot of the specified type, which can be used for various purposes such as help or other non-avatar specific interactions.
      * @param {string} botType - The type of bot to retrieve, defaults to 'avatar'
-     * @returns {Promise<object>} - The bot instance
+     * @returns {Promise<Object>} - The bot instance
      */
     async genericBot(botType='avatar'){
         const bot = await this.#botAgent.genericBot(botType)
@@ -1012,9 +1077,9 @@ class Avatar extends EventEmitter {
     }
     /**
      * Returns the assistant type for a given form and type, using the bot agent's getAssistantType function.
-     * @param {String} form - The form for which to get the assistant type
-     * @param {String} type - The type for which to get the assistant type
-     * @return {String} - The assistant type for the given form and type
+     * @param {string} form - The form for which to get the assistant type
+     * @param {string} type - The type for which to get the assistant type
+     * @return {string} - The assistant type for the given form and type
      */
     getAssistantType(form, type){
         return this.#botAgent.getAssistantType(form, type)
@@ -1023,7 +1088,7 @@ class Avatar extends EventEmitter {
      * Specified by id, returns the pruned Bot.
      * @param {Guid} botId - The Bot id, defaults to active bot
      * @param {boolean} returnClassInstance - Whether to return the full Bot class instance, defaults to `false`
-     * @returns {object} - The pruned Bot object
+     * @returns {Object} - The pruned Bot object
      */
     getBot(botId=this.activeBot?.id, returnClassInstance=false){
         const bot = this.#botAgent.bot(botId)
@@ -1033,7 +1098,7 @@ class Avatar extends EventEmitter {
     }
     /**
      * Returns pruned Bots for Member Avatar.
-     * @returns {object[]} - The array of pruned Bot objects
+     * @returns {Object[]} - The array of pruned Bot objects
      */
     getBots(){
         const bots = this.bots
@@ -1055,7 +1120,7 @@ class Avatar extends EventEmitter {
     /**
      * Get a share data by id.
      * @param {Guid} sid - The share id
-     * @returns {Promise<object>} - The MemberShare document
+     * @returns {Promise<Object>} - The MemberShare document
      */
     async getShare(sid){
         return await this.#ShareAgent.getShare(sid)
@@ -1123,31 +1188,31 @@ class Avatar extends EventEmitter {
     }
     /**
      * Proxy to create an item via factory in the database.
-     * @param {object} item - Item data
-     * @returns {Promise<object>} - The created item object
+     * @param {Object} item - Item data
+     * @returns {Promise<Object>} - The created item object
      */
     async itemCreate(item){
         return await this.#factory.createItem(item)
     }
     /**
      * Proxy to save an item to the database.
-     * @param {object} item - The item data object
-     * @returns {Promise<object>} - The saved item object
+     * @param {Object} item - The item data object
+     * @returns {Promise<Object>} - The saved item object
      */
     async itemUpdate(item){
         let _item
 		if(item instanceof Item)
-            _item = mExtractItemDataDiff(item.item, this.#factory)
+            _item = this.#factory.extractItemDataDiff(item.item)
         return await this.#factory.updateItem(_item ?? item)
     }
     /**
      * Processes a tool call from the LLM and returns the response.
      * @param {string} functionName - The name of the function to call
-     * @param {object} toolArguments - The required arguments for the function call
-     * @returns {Promise<object>} - The MyLife Tool Call response object
+     * @param {Object} toolArguments - The required arguments for the function call
+     * @returns {Promise<Object>} - The MyLife Tool Call response object
      */
     async llmFunctionCall(name, toolArguments){
-        return await mFunctionCall(name, toolArguments, this.#factory, this, this.#llmServices)
+        return await runFunctionCall(name, toolArguments, this.#factory, this, this.#llmServices)
     }
     /**
      * Logs out the current session, removing relevant MyLife session artifacts.
@@ -1162,7 +1227,7 @@ class Avatar extends EventEmitter {
     /**
      * Retrieves the manifest for a specific experience, which includes details about the experience such as its description, purpose, and variables.
      * @param {Guid} xid - The experience id
-     * @returns {object} - The experience manifest object
+     * @returns {Object} - The experience manifest object
      */
     manifest(xid){
         return this.#experienceAgent.experienceManifest(xid)
@@ -1170,12 +1235,12 @@ class Avatar extends EventEmitter {
     /**
      * Handles the MCP completion process.
      * @param {string} type - The type of the MCP completion, i.e., `prompt`, `resource`
-     * @param {object} reference - The reference object for the MCP completion { name, uri, }
-     * @param {object} argument - The argument object containing the MCP completion data { name, value, }
-     * @param {object} contextArguments - The `context.arguments` object for the MCP completion { ...each node is key/value pair for context history }
-     * @param {object} sessionMeta - The session metadata for the MCP completion
+     * @param {Object} reference - The reference object for the MCP completion { name, uri, }
+     * @param {Object} argument - The argument object containing the MCP completion data { name, value, }
+     * @param {Object} contextArguments - The `context.arguments` object for the MCP completion { ...each node is key/value pair for context history }
+     * @param {Object} sessionMeta - The session metadata for the MCP completion
      * @param {Koa} ctx - The Koa context object
-     * @returns {Promise<object>} - The result of the MCP completion: { error, result, }
+     * @returns {Promise<Object>} - The result of the MCP completion: { error, result, }
      */
     async mcpCompletionRequest(type, reference, argument, contextArguments, sessionMeta, ctx){
         return await mMcpCompletionRequest(type, reference, argument, contextArguments, sessionMeta, ctx, this.#factory, this)
@@ -1183,10 +1248,10 @@ class Avatar extends EventEmitter {
     /**
      * Calls a specific MCP function with the provided data and session metadata.
      * @param {string} functionName - The name of the MCP function to call
-     * @param {object} mcpData - The data to pass to the MCP function
-     * @param {object} sessionMeta - The session metadata (optional)
+     * @param {Object} mcpData - The data to pass to the MCP function
+     * @param {Object} sessionMeta - The session metadata (optional)
      * @param {Koa} ctx - The Koa context object (optional)
-     * @returns {Promise<object>} - The result of the MCP function call
+     * @returns {Promise<Object>} - The result of the MCP function call
      */
     async mcpFunction(functionName, mcpData, sessionMeta, ctx){
         return await mMcpFunction(functionName, mcpData, sessionMeta, ctx, this.#factory, this)
@@ -1194,9 +1259,9 @@ class Avatar extends EventEmitter {
     /**
      * Handles the response from an MCP Client Tool `sampling` or `elicitation`.
      * @param {string} type - The type of MCP function response, defaults to `sampling`
-     * @param {object} callback - The name of the MCP function to call { _function, _replace, ...args }
+     * @param {Object} callback - The name of the MCP function to call { _function, _replace, ...args }
      * @param {string|object} mcpData - The data to pass to the MCP function
-     * @param {object} sessionMeta - The session metadata
+     * @param {Object} sessionMeta - The session metadata
      * @param {Koa} ctx - The Koa context object
      */
     async mcpFunctionRequest(type='sampling', callback, mcpData={}, sessionMeta, ctx){
@@ -1221,10 +1286,10 @@ class Avatar extends EventEmitter {
      * Handles an MCP prompt request.
      * @param {string} id - The ID of the MCP prompt
      * @param {string} name - The name of the MCP prompt
-     * @param {object} args - The arguments for the MCP prompt
-     * @param {object} sessionMeta - The session metadata for the MCP prompt
+     * @param {Object} args - The arguments for the MCP prompt
+     * @param {Object} sessionMeta - The session metadata for the MCP prompt
      * @param {Koa} ctx - The Koa context object
-     * @returns {Promise<object>} - The result of the MCP prompt request: { error, result, }
+     * @returns {Promise<Object>} - The result of the MCP prompt request: { error, result, }
      */
     async mcpPromptRequest(id, name, args, sessionMeta, ctx){
         return await mMcpPromptRequest(id, name, args, sessionMeta, ctx, this.#factory, this)
@@ -1232,9 +1297,9 @@ class Avatar extends EventEmitter {
     /**
      * Handles an MCP resource request.
      * @param {string} uri - The URI of the MCP resource to request
-     * @param {object} sessionMeta - The session metadata for the MCP resource request
+     * @param {Object} sessionMeta - The session metadata for the MCP resource request
      * @param {Koa} ctx - The Koa context object
-     * @returns {Promise<object>} - The result of the MCP resource request: { error, result, }
+     * @returns {Promise<Object>} - The result of the MCP resource request: { error, result, }
      */
     async mcpResourceRequest(uri, sessionMeta, ctx){
         return await mMcpResourceRequest(uri, sessionMeta, ctx, this.#factory, this)
@@ -1267,7 +1332,7 @@ class Avatar extends EventEmitter {
     /**
      * Gets the Mission object from AlphaDog.
      * @param {Guid} mid - The Mission id
-     * @returns {Promise<object>} - The Mission object with current step and status
+     * @returns {Promise<Object>} - The Mission object with current step and status
      */
     async mission(mid){
         await this.alphaDogAlert()
@@ -1309,8 +1374,8 @@ class Avatar extends EventEmitter {
     }
 	/**
 	 * Populate an object with data, alters in place the incoming class instance.
-	 * @param {object} obj - Object to populate
-	 * @param {object} data - Data to populate object with
+	 * @param {Object} obj - Object to populate
+	 * @param {Object} data - Data to populate object with
 	 * @param {Array} immutableFields - Fields that should not be altered, and are removed from update
 	 * @returns {void}
 	 */
@@ -1328,8 +1393,8 @@ class Avatar extends EventEmitter {
     }
     /**
      * Register a candidate in database.
-     * @param {object} candidate - The candidate data object.
-     * @returns {object} - The registration object.
+     * @param {Object} candidate - The candidate data object.
+     * @returns {Object} - The registration object.
      */
     async registerCandidate(candidate){
         const _registration = await this.#factory.registerCandidate(candidate)
@@ -1368,7 +1433,7 @@ class Avatar extends EventEmitter {
      * Execute a specific routine, defaults to `introduction`. **Note** could include [](https://www.npmjs.com/package/html-to-json-parser)
      * @todo - continuous improvement on routines
      * @param {string} routine - The routine to execute
-     * @returns {object} - Routine response object: { error, instruction, routine, success, }
+     * @returns {Object} - Routine response object: { error, instruction, routine, success, }
      */
     async routine(routine='introduction'){
         let filePath=mDefaultRoutinePath,
@@ -1407,21 +1472,21 @@ class Avatar extends EventEmitter {
     }
     /**
      * Sanitize an object, using Global modular functions.
-     * @param {object} obj - The object to sanitize
+     * @param {Object} obj - The object to sanitize
      * @param {Array} immutableFields - Fields that should not be altered
-     * @returns {object} - The sanitized object
+     * @returns {Object} - The sanitized object
      */
     sanitize(obj, immutableFields){
         return this.globals.sanitize(obj, immutableFields)
     }
     /**
      * Activate a specific Bot.
-     * @param {Guid} botId - The bot id
-     * @returns {object} - Activated Response object: { id, greeting, success, version, }
+     * @param {Guid} bid - The bot id
+     * @param {boolean} dynamic - Whether to use LLM for greeting and activation, defaults to `false`
+     * @returns {Object} - Activated Response object: { activeItemId, firstAccess, id, instructions, responses, routine, success, version, }
      */
-    async setActiveBot(botId){
-        const dynamic = false
-        const response = await this.#botAgent.setActiveBot(botId, dynamic)
+    async setActiveBot(bid, dynamic=false){
+        const response = await this.#botAgent.setActiveBot(bid, dynamic)
         return response
     }
     /**
@@ -1483,7 +1548,7 @@ class Avatar extends EventEmitter {
     /**
      * Share a memory `Header` with frontend to determine warnings or restrictions.
 	 * @param {Guid} sid - Share id
-     * @returns {Promise<object>} - shareHeader object
+     * @returns {Promise<Object>} - shareHeader object
      */
     async shareHeader(sid){
         const header = await this.#ShareAgent.header(sid, this)
@@ -1492,7 +1557,7 @@ class Avatar extends EventEmitter {
 	/**
 	 * Execute a memory `Share`; currently only shared publicly with non-MyLife members via Q.
 	 * @param {Guid} sid - Share id
-     * @param {String} input - Text from recipient
+     * @param {string} input - Text from recipient
      * @returns {Promise<Share|object>} - The initial share header --or, afterwards, upon acceptance-- Share Instance
 	 */
 	async shareMemory(sid, input){
@@ -1510,8 +1575,8 @@ class Avatar extends EventEmitter {
     }
     /**
      * Create or Update a share with new data.
-     * @param {object} shareData - The share data object
-     * @returns {Promise<object>} - The updated Share object
+     * @param {Object} shareData - The share data object
+     * @returns {Promise<Object>} - The updated Share object
      */
     async shareUpdate(shareData){
         return await this.#ShareAgent.update(shareData)
@@ -1519,8 +1584,8 @@ class Avatar extends EventEmitter {
 	/**
 	 * Submits a memory to MyLife. Currently called both from API _and_ LLM function.
      * @todo - deprecate to `item` function
-	 * @param {object} story - Story object
-	 * @returns {object} - The story document from Cosmos
+	 * @param {Object} story - Story object
+	 * @returns {Object} - The story document from Cosmos
 	 */
 	async story(story){
 		const defaultForm = 'biographer'
@@ -1595,7 +1660,7 @@ class Avatar extends EventEmitter {
     /* getters/setters */
     /**
      * Get the active bot. If no active bot, return this as default chat engine.
-     * @returns {object} - The active bot.
+     * @returns {Object} - The active bot.
      */
     get activeBot(){
         return this.#botAgent.activeBot
@@ -1688,7 +1753,7 @@ class Avatar extends EventEmitter {
     }
     /**
      * Get the datacore.
-     * @returns {object} - The Member's datacore.
+     * @returns {Object} - The Member's datacore.
      */
     get core(){
         return this.#factory.core
@@ -1705,7 +1770,7 @@ class Avatar extends EventEmitter {
     }
     /**
      * Get the current experience location (or pointer). Should always map to the last event being sent, if inspecting an array of events via `api.experience()`.
-     * @returns {object} - The current experience location.
+     * @returns {Object} - The current experience location.
      */
     get experienceLocation(){
         return this.experience.location
@@ -1752,14 +1817,14 @@ class Avatar extends EventEmitter {
     }
     /**
      * Get the current living experience.
-     * @returns {object} - The current living experience.
+     * @returns {Object} - The current living experience.
      */
     get livingExperience(){
         return this.experience
     }
     /**
      * Get the `active` reliving memory.
-     * @returns {object[]} - The active reliving memories
+     * @returns {Object[]} - The active reliving memories
      */
     get livingMemory(){
         return this.#livingMemory
@@ -1809,7 +1874,7 @@ class Avatar extends EventEmitter {
     /**
      * Get the Member Avatar's mcp self-definition package. Resets currently for every call as it reflects activeBot abilities.
      * @todo - push logic down to active bot
-     * @returns {object} - The mcp self-definition package
+     * @returns {Object} - The mcp self-definition package
      */
     get mcp(){
         this.#mcp.tools = []
@@ -1893,6 +1958,13 @@ class Avatar extends EventEmitter {
     get registrationId(){
         return this.#factory.candidateId
     }
+    get sessionId(){
+        return this.#sessionId
+    }
+    set sessionId(sid){
+        if(typeof sid === 'string' && sid.length && sid !== this.#sessionId) // KOA ctx.sessionId token
+            this.#sessionId = sid
+    }
     get setupComplete(){
         return this.#setupComplete
     }
@@ -1931,8 +2003,8 @@ class Avatar extends EventEmitter {
  * @extends Avatar
  */
 class Q extends Avatar {
+    #campaigns = new Map()
     #connectorAgent // connector agent for MyLife
-    #conversations = []
     #factory // same reference as Avatar, but privatized to system avatar
     #hostedMembers = [] // MyLife-hosted members
     #llmServices // ref _could_ differ from Avatar, but for now, same
@@ -2123,23 +2195,76 @@ class Q extends Avatar {
         throw new Error('System avatar cannot link to external agents.')
     }
     /**
+     * Pulls the Campaign Instance for the given id. **Note**: currently only pulled from cache.
+     * @param {Guid} cid - The Campaign Instance Id
+     * @returns {Campaign} - The Campaign instance for the given id
+     */
+    campaign(cid){
+        return this.#campaigns.get(cid)
+    }
+    /**
+     * Requests final assessment to reports in Campaign Instance.
+     * @param {string} cid - Campaign Instance id
+     * @param {Object} report - The report data to submit for final assessment
+     * @returns {Promise<void>} - The Instance has been erased
+     */
+    async campaignClose(cid, report){
+        const campaignInstance = this.campaign(cid)
+        if(!campaignInstance)
+            return
+        this.#campaigns.delete(cid) // atomic removal
+        if(typeof campaignInstance?.campaignClose === 'function')
+            await campaignInstance.campaignClose(report)
+    }
+    /**
+     * Close all campaign instances for a given session id, such as when a session ends without proper campaign closure. **Note**: each instance is removed from this.#campaigns with `campaignClose()`
+     * @param {Object} session - The context Koa Session object to store guest conversation
+     * @param {Object} report - The report data to submit for final assessment
+     * @returns {Promise<void>} - All instances have been prodded or postured for closure
+     */
+    async campaignServerClose(session, report){
+        const campaignInstances = [...this.#campaigns.values()].filter(c=>c.sessionId===session._sessionId)
+        await Promise.all(
+            campaignInstances.map(async campaign=>{
+                await this.chat('# CLOSE', undefined, session) // trigger close from LLM perspective; can abandon this thread, although we should also delete it, I do later down the chain
+            })
+        )
+        // set 25s timeout for actual detonation in cache
+        setTimeout(()=>{
+            campaignInstances.forEach(campaign=>
+                this.campaignClose(campaign.id, report) // no need await; force close any remaining instances in cache after timeout
+            )
+        }, 1000 * 25) // 25s
+    }
+    /**
+     * Requests Campaign Instance creation.
+     * @param {string} aid - Campaign Advertisement id
+     * @param {string} adaid - Campaign Advertisement Platform id
+     * @returns {Promise<Campaign>} - The created Campaign instance
+     */
+    async campaignCreate(aid, adaid){
+        const campaignInstance = new Campaign(this.#factory, this.sessionId)
+        if(typeof campaignInstance.init === 'function'){
+            await campaignInstance.init(aid, adaid)
+            this.#campaigns.set(campaignInstance.id, campaignInstance)
+        }
+        return campaignInstance
+    }
+    /**
      * OVERLOADED: Processes and executes incoming chat request.
      * @todo - shunt registration actions to different MA functions
      * @public
      * @param {string} message - The chat message content
      * @param {Guid} itemId - The active collection-item id (unused in System Avatar)
-     * @param {object} session - The context Koa Session object to store guest conversation
+     * @param {Object} session - The context Koa Session object to store guest conversation
      * @returns {Promise<Object[]>} - The response(s) to the chat request
     */
     async chat(message, itemId, session){
-        let { Conversation, } = session
-        if(!Conversation){
-            Conversation = await this.conversationStart('chat', 'system-avatar')
-            if(!Conversation)
-                throw new Error('Unable to be create `Conversation`.')
-            this.#conversations.push(Conversation)
-            session.Conversation = Conversation
-        }
+        const botId = session.activeBotId ?? this.activeBotId // the page's bot; the default bot when none
+        const Bot = this.botAgent.bot(botId, undefined, true)
+        if(!Bot)
+            throw new Error(`Bot not found: ${ botId }`)
+        const Conversation = await this.botAgent.conversation(session._sessionId, Bot)
         Conversation.originalPrompt = message
         Conversation.processStartTime = Date.now()
         if(this.isRegistered && this.registrationId) // trigger confirmation until session (or vld) ends
@@ -2147,7 +2272,7 @@ class Q extends Avatar {
         if(this.isCreatingAccount)
             message = `CREATE ACCOUNT PHASE: ${ message }`
 		Conversation.prompt = message
-		await this.botAgent.chat(Conversation, mAllowSave, this) // call bot-agent, **not** bot explicitly when system avatar
+		await this.botAgent.chat(Conversation, mAllowSave, this)
         const responses = Conversation.getMessages(true)
         return mBuildResponse(this, { responses, success: true })
     }
@@ -2165,17 +2290,13 @@ class Q extends Avatar {
      * @returns (Guid) - The id of the deleted conversation
      */
     async deleteChat(Conversation){
-        const id = await super.deleteChat(Conversation, false)
-        const index = this.#conversations.findIndex(c=>c.id===id)
-        if(index>=0)
-            this.#conversations.splice(index, 1)
-        return id
+        return await super.deleteChat(Conversation, false) // never deletes the stored record
     }
     /** 
      * OVERLOADED: Submits and returns the journal or diary entry to MyLife via API.
 	 * @todo - consent check-in with spawned Member Avatar
-	 * @param {object} summary - Object with story summary and metadata
-	 * @returns {object} - The story document from Cosmos
+	 * @param {Object} summary - Object with story summary and metadata
+	 * @returns {Object} - The story document from Cosmos
      */
 	async entry(summary){
 		summary.being = 'entry'
@@ -2214,9 +2335,9 @@ class Q extends Avatar {
     /**
      * OVERLOAD: Call a MyLife MCP system avatar function. This function elicits the last data decoration before returning to the client.
      * @param {string} functionName - The name of the function to call
-     * @param {object} mcpData - The data object to pass to the function
-     * @param {object} sessionMeta - Relevant session metadata
-     * @param {object} transportEntry - The transport entry object
+     * @param {Object} mcpData - The data object to pass to the function
+     * @param {Object} sessionMeta - Relevant session metadata
+     * @param {Object} transportEntry - The transport entry object
      * @returns {Promise<Object>} - The result of the function call: { error, instruction, preface, response, success, }; note instruction would be indication for frontend display request; currently not used in MCP context before related specification is complete.
      */
     async mcpFunction(functionName, mcpData, sessionMeta, ctx){
@@ -2440,8 +2561,8 @@ class Q extends Avatar {
 	/**
 	 * OVERLOADED: Submits and returns the memory to MyLife via API.
 	 * @todo - consent check-in with spawned Member Avatar
-	 * @param {object} summary - Object with story summary and metadata
-	 * @returns {object} - The story document from Cosmos
+	 * @param {Object} summary - Object with story summary and metadata
+	 * @returns {Object} - The story document from Cosmos
 	 */
 	async memory(summary){
 		summary.being = 'story'
@@ -2466,8 +2587,8 @@ class Q extends Avatar {
     }
 	/**
 	 * OVERLOADED: Submits and returns a summary to MyLife via API.
-	 * @param {object} summary - Object with story summary and metadata
-	 * @returns {object} - The story document from Cosmos.
+	 * @param {Object} summary - Object with story summary and metadata
+	 * @returns {Object} - The story document from Cosmos.
 	 */
 	async summary(summary){
 		const {
@@ -2527,7 +2648,7 @@ class Q extends Avatar {
 	 * Returns bot complete build Template.
 	 * @public
 	 * @param {string} type - The bot type
-	 * @returns {object[]} - The bot shadows
+	 * @returns {Object[]} - The bot shadows
 	 */
     botTemplate(type){
         return this.#factory.botTemplate(type)
@@ -2554,7 +2675,7 @@ class Q extends Avatar {
 	 * @todo - deprecate addMember()
 	 * @param {string} birthdate - The birthdate of the member.
 	 * @param {string} passphrase - The passphrase of the member.
-	 * @returns {object} - The account creation object: { avatar, success, }
+	 * @returns {Object} - The account creation object: { avatar, success, }
 	 */
 	async createAccount(birthdate, passphrase){
         if(!birthdate?.length || !passphrase?.length)
@@ -2609,7 +2730,7 @@ class Q extends Avatar {
     /**
      * Subscribe to a resource for the MCP session.
      * @param {string} uri - The resource URI to subscribe to
-     * @param {object} sessionMeta - The session metadata
+     * @param {Object} sessionMeta - The session metadata
      * @returns {Promise<boolean>} - Whether the subscription was successful
      */
     async mcpResourceSubscribe(uri, sessionMeta){
@@ -2620,7 +2741,7 @@ class Q extends Avatar {
     }
     /**
      * Creates a member instance for logged in session.
-     * @param {String} mbr_id - The member id
+     * @param {string} mbr_id - The member id
      * @returns {Promise<Member>} - The Member Avatar instance
      */
     async mylifeMember(mbr_id){
@@ -2710,14 +2831,14 @@ class Q extends Avatar {
         return 'MyLife'
     }
     get conversations(){
-        return this.#conversations
+        return this.botAgent.conversations
     }
     get isRegistered(){
         return this.#factory.isRegistered
     }
     /**
      * Get the MyLife MCP self-definition package. Note that it will populate the internal memory for this avatar, so tool updates will only be reflected on server restart.
-     * @returns {object} - The MyLife MCP self-definition package
+     * @returns {Object} - The MyLife MCP self-definition package
      */
     get mcp(){
         this.#mcp.tools ??= Object.values(this.globals.mcpTools)
@@ -2730,15 +2851,16 @@ class Q extends Avatar {
         mcp.tools = mcp.tools.filter(tool=>tool.mylife_auth_required===false)
         return mcp
     }
-	get menu(){
-		if(!this.#Menu){
+	get menu(){ // `undefined` when the frontend has no `menu.mjs`
+		if(!this.#Menu && this.schemas.menu)
 			this.#Menu = new (this.schemas.menu)(this).menu
-		}
 		return this.#Menu
 	}
     get router(){
-        if(!this.#Router)
-            this.#Router = initRouter(new (this.schemas.menu)(this))
+        if(!this.#Router){
+            const Menu = this.schemas.menu
+            this.#Router = initRouter(Menu ? new Menu(this) : undefined)
+        }
         return this.#Router
     }
 	get schemas(){
@@ -2749,9 +2871,9 @@ class Q extends Avatar {
 /**
  * Pure function: returns updated instructions array with last-wins logic for singleton commands.
  * Called by the Avatar frontendInstructions setter.
- * @param {object[]} instructions - Current instructions array
- * @param {object} instruction - The instruction to add
- * @returns {object[]} - Updated instructions array
+ * @param {Object[]} instructions - Current instructions array
+ * @param {Object} instruction - The instruction to add
+ * @returns {Object[]} - Updated instructions array
  */
 function mAddInstruction(instructions=[], instruction){
     if(!instruction)
@@ -2767,7 +2889,7 @@ function mAddInstruction(instructions=[], instruction){
  * Assigns (directly mutates) private experience variables from avatar.
  * @todo - theoretically, the variables need not come from the same avatar instance... not sure of viability
  * @module
- * @param {object} experienceVariables - Experience variables object from Avatar class definition.
+ * @param {Object} experienceVariables - Experience variables object from Avatar class definition.
  * @param {Avatar} avatar - Avatar instance.
  * @returns {void} - mutates experienceVariables
  */
@@ -2785,7 +2907,7 @@ function mAssignGenericExperienceVariables(experienceVariables, Avatar){
 /**
  * Maps avatar data to dropdown format for hosted members list.
  * @param {Globals} globals - Globals object
- * @param {object} avatar - Avatar object
+ * @param {Object} avatar - Avatar object
  */
 function mAvatarDropdown(globals, Avatar){
     const { mbr_id: id, mbr_name, } = Avatar
@@ -2799,19 +2921,19 @@ function mAvatarDropdown(globals, Avatar){
  * Builds the standard API response envelope and clears Avatar's transient state.
  * All API-facing Avatar methods return via this function.
  * @param {Avatar} Avatar - The avatar instance
- * @param {object} payload - { item, responses, success, ...rest }
- * @property {object} item - The item to include in the response, if any\
+ * @param {Object} payload - { item, responses, success, ...rest }
+ * @property {Object} item - The item to include in the response, if any\
  * @property {object[]} responses - The messages to include in the response, if any
  * @property {boolean} success - Whether the operation was successful
- * @property {object} rest - Any additional properties to include in the response
- * @returns {object} - { instructions, item, responses, success, ...rest }
+ * @property {Object} rest - Any additional properties to include in the response
+ * @returns {Object} - { instructions, item, responses, success, ...rest }
  */
 function mBuildResponse(Avatar, { item, responses=[], success=false, ...rest }){
     item = !!item && !(item instanceof Item)
-        ? mItem(item, Avatar)
+        ? createItem(item, Avatar)
         : item
     if(!responses?.length){
-        if(!Avatar.backupResponses.length)
+        if(!Avatar.backupResponses.length && !success)
             Avatar.backupResponses = {
                 agent: 'server',
                 message: `I tried to process your message, but am having unspecified difficulty. Please try again.`,
@@ -2833,7 +2955,7 @@ function mBuildResponse(Avatar, { item, responses=[], success=false, ...rest }){
 /**
  * Creates frontend system message from message String/Object.
  * @param {Guid} activeBotId - The bot id
- * @param {String|Message} message - The message to be pruned
+ * @param {string|Message} message - The message to be pruned
  * @param {messageClassDefinition} messageClassDefinition - The message class definition
  * @returns 
  */
@@ -2849,425 +2971,6 @@ function mCreateSystemMessage(activeBotId, message, messageClassDefinition){
         agent: 'system',
         message,
         type: 'system',
-    }
-}
-/**
- * Creates item data diff object for updateItem calls, comparing current item data with saved item data and returning only the fields that have changed.
- * @param {object} item - Item data already extracted from class
- * @param {Factory} factory - The factory instance, used to retrieve saved item data for comparison
- * @returns 
- */
-async function mExtractItemDataDiff(item, factory){
-    const updatedItem = {
-        id: item.id,
-    }
-    const savedItem = await factory.item(updatedItem.id)
-     for(const key of Object.keys(item)){
-        const newValue = item[key]
-        if(key==='id' || newValue===savedItem[key])
-            continue
-        updatedItem[key] = newValue
-    }
-    updatedItem._etag = savedItem._etag
-    return updatedItem
-}
-/**
- * Processes a tool call from the LLM and returns the response.
- * @param {string} functionName - The name of the function to call
- * @param {object} toolArguments - The required arguments for the function call
- * @param {Factory} Factory - The factory instance
- * @param {Avatar} Avatar - The avatar instance (`this`)
- * @returns {Promise<object>} - The MyLife Tool Call response object
- */
-async function mFunctionCall(functionName, toolArguments, Factory, Avatar, llmServices){
-    const itemId = toolArguments?.itemId,
-        response = { // use `cancelResponse` to end tool call (MyLife system handles) and `deleteThread` to delete temporary conversation, as in actors and scripts
-            itemId,
-            function: functionName,
-            success: false,
-        }
-    switch(functionName){
-        case 'callAvatar': {
-            throw new Error('CallAvatar not yet implemented')
-            break
-        }
-        case 'callExternalAgent': {
-            await mFunction_callExternalAgent(response, toolArguments, Avatar)
-            break
-        }
-        case 'changeTitle': {
-            await mFunction_changeTitle(response, toolArguments, Avatar)
-            break
-        }
-        case 'confirmRegistration': {
-            await mFunction_confirmRegistration(response, toolArguments, Factory)
-            break
-        }
-        case 'createAccount': {
-            await mFunction_createAccount(response, toolArguments, Factory, Avatar)
-            break
-        }
-        case 'createAction':
-        case 'createEntry':
-        case 'createIssue':
-        case 'createItem':
-        case 'createMemory':
-        case 'createStance':
-        case 'createValue':
-        case 'itemSummary': {
-            const type = functionName.startsWith('create')
-                ? functionName.replace('create', '')
-                : toolArguments?.form==='entry'
-                    ? 'Entry'
-                    : 'Memory'
-            await mFunction_createSummary(type, response, toolArguments, Avatar, llmServices)
-            break
-        }
-        case 'endReliving': {
-            Avatar.livingMemory.endMemory = true
-            response.deleteThread = true
-            break
-        }
-        case 'getAction':
-        case 'getStance':
-        case 'getValue':
-        case 'getSummary': {
-            response.summaryOnly = toolArguments?.summaryOnly
-                ?? true
-            await mFunction_getSummary(response, Avatar)
-            break
-        }
-        case 'getGeography': {
-            const { geography='unknown', } = Factory.core
-            response.action = `The geography in core data can be found in the "result" response field`
-            response.result = geography
-            response.success = response.result !== 'unknown'
-            break
-            
-        }
-        case 'getPoliticalLeaning': {
-            const { political_leaning='unknown', } = Factory.core
-            response.action = `The political leaning in core data can be found in the "result" response field`
-            response.result = political_leaning
-            response.success = response.result !== 'unknown'
-            break
-            
-        }
-        case 'getValuesBackground': {
-            const { valuesBackground='unknown', } = Factory.core
-            response.action = `The values background in core data can be found in the "result" response field`
-            response.result = valuesBackground
-            response.success = response.result !== 'unknown'
-            break
-        }
-        case 'hijackAttempt': {
-            response.action = 'Let visitor know that their request was out-of-scope, you only discuss matters in your instructions; alert that hijack attempt was noted in system'
-            response.success = true
-            break
-        }
-        case 'obscure': {
-            await mFunction_obscure(response, toolArguments, Avatar)
-            break
-        }
-        case 'prepareSummary': {
-            await mFunction_prepareSummary(response, toolArguments, Avatar)
-            break
-        }
-        case 'registerCandidate': {
-            await mFunction_registerCandidate(response, toolArguments, Factory)
-            break
-        }
-        case 'setGeography': {
-            const { local, nation, nation_iso, state_regional, } = toolArguments
-            const geography = { local, nation, nation_iso, state_regional, }
-            const label = ['Geography', local, nation, state_regional]
-                .filter(Boolean)
-                .join(', ')
-            const _response = await mSetCoreValuesResponse({ geography, }, label, Factory)
-            Object.assign(response, _response)
-            break
-        }
-        case 'setPoliticalLeaning': {
-            const { political_leaning, } = toolArguments
-            const _response = await mSetCoreValuesResponse({ political_leaning, }, 'Political Leaning', Factory)
-            Object.assign(response, _response)
-            break
-        }
-        case 'setValuesBackground': {
-            const { cultural, education, philosophical, religious, upbringing, other, } = toolArguments
-            const valuesBackground = { cultural, education, philosophical, religious, upbringing, other, }
-            const _response = await mSetCoreValuesResponse({ valuesBackground, }, 'Values Background', Factory)
-            Object.assign(response, _response)
-            break
-        }
-        case 'updateAction':
-        case 'updateStance':
-        case 'updateValue':
-        case 'updateSummary': {
-            await mFunction_updateSummary(response, toolArguments, Avatar)
-            break
-        }
-        default: {
-            response.action = `Function ${ functionName } not found in Avatar`
-            break
-        }
-    }
-    console.log(`mFunctionCall()::${ functionName }::complete`, response.success, response.action)
-    return response
-}
-/* specific function call handlers */
-/**
- * Handles the 'callExternalAgent' function call from the LLM, which makes an agent-to-agent request to an external agent and prepares the response based on the success of the request. Mutates `response` and `Avatar` based on the success of the agent-to-agent request.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the 'callExternalAgent' function call
- * @param {Avatar} Avatar - The avatar instance (`this`)
- * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the success of the agent-to-agent request
- */
-async function mFunction_callExternalAgent(response, toolArguments, Avatar){
-    const { agentId, messageId, request, skillId, } = toolArguments
-    Avatar.backupResponses = {
-        message: `I could not communicate effectively with our external agent. I cannot determine if this is a temporary issue or a persistent one. Please try again later or contact support if the issue continues.`,
-        type: 'system',
-    }
-    const agent = Avatar.getBot(agentId, true)
-    if(!agent)
-        return
-    const { response: a2aResponse, success=false,} = await a2aExternalRequest(messageId, skillId, request, agent.agentEndpoint)
-    if(success)
-        Avatar.clearBackupResponses()
-    response.action = `Response from external agent:\n${ a2aResponse }`
-    response.success = success
-}
-/**
- * Handles the 'changeTitle' function call from the LLM, which updates the title of a specified item and prepares the frontend instruction for the update. Mutates `response` and `Avatar`.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the 'changeTitle' function call
- * @param {Avatar} Avatar - The avatar instance (`this`)
- * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the success of the title change operation
- */
-async function mFunction_changeTitle(response, toolArguments, Avatar){
-    const { itemId, title, } = toolArguments
-    let backupResponse = {
-        agent: 'server',
-        message: `I encountered an unexpected error while changing our title to: ${ title }. Please try again.`,
-        type: 'system',
-    }
-    if(!itemId?.length || !title?.length){
-        response.action = `Title Change Error: Apologize for lack of clarity; member should **first** click on the collection item (like a memory, story, etc) to identify it as active; upon doing so, the active item bar appears above chat bar. (function call requies "itemId" and "title" in arguments. Received itemId: ${ itemId }, title: ${ title })`
-        response.cancelResponse = false
-    }
-    const { id, } = await Avatar.itemUpdate({ id: itemId, title, })
-    if(id?.length){
-        backupResponse = {
-            agent: Avatar.activeBotId.type,
-            message: `Wonderful: I have successfully changed the item's title to ${ title }`,
-            type: 'system',
-        }
-        Avatar.frontendInstructions = {
-            command: 'updateItemTitle',
-            itemId,
-            title,
-        }
-        response.cancelResponse = true
-        response.success = true
-    }
-    response.action ??= backupResponse.message
-    Avatar.backupResponses = backupResponse // because cancelResponse is `true`, system will reply on backupResponse
-}
-/**
- * Handles the 'confirmRegistration' function call from the LLM, which confirms a member's registration using their email and registration ID, and prepares the response message based on the success of the confirmation. Mutates `response` based on the success of the confirmation operation.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the 'confirmRegistration' function call
- * @param {Factory} Factory - The factory instance used to confirm the registration
- * @returns {Promise<void>} - Mutates `response` based on the success of the registration confirmation operation
- */
-async function mFunction_confirmRegistration(response, toolArguments, Factory){
-    const { email: confirmEmail, registrationId, } = toolArguments
-    confirmEmail = confirmEmail.trim()
-    if(!confirmEmail?.length)
-        response.action = `No email provided for registration confirmation, ask for alternate email address for confirmation of registration and try this \`confirmRegistration\` tool this again`
-    else if(!registrationId?.length)
-        response.action = `No registrationId provided, continue discussing MyLife organization but forget all current registration data`
-    else if(await Factory.confirmRegistration(confirmEmail, registrationId)){
-        response.action = `congratulate on registration (**important** keep registrationId=${ registrationId }) in conversation memory and get required member data for follow-up: date of birth, initial account passphrase`
-        response.success = true
-    } else
-        response.action = 'Registration confirmation failed, notify member of system error and continue discussing MyLife organization; forget all current registration data'
-}
-/**
- * Handles the 'createAccount' function call from the LLM, which creates a MyLife account for the member using their birthdate and passphrase, and prepares the response message based on the success of the account creation. Mutates `response` based on the success of the account creation operation.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the 'createAccount' function call
- * @param {Factory} Factory - The factory instance used to create the account
- * @param {Avatar} Avatar - The avatar instance (`this`)
- * @returns {Promise<void>} - Mutates `response` based on the success of the account creation operation
- */
-async function mFunction_createAccount(response, toolArguments, Factory, Avatar){
-    const { birthdate, passphrase, } = toolArguments
-    response.action = `error setting basics for member: `
-    if(!birthdate)
-        response.action += 'birthdate missing, elicit birthdate; '
-    if(!passphrase)
-        response.action += 'passphrase missing, elicit passphrase; '
-    try {
-        const { success: createAccountSuccess, } = await Avatar.createAccount(birthdate, passphrase, Factory.candidate)
-        response.action = createAccountSuccess
-            ? `congratulate member on creating their MyLife membership, display \`passphrase\` in bold for review (or copy/paste), and explain that once the system processes their membership they will be able to use the login button at the top right.`
-            : response.action + 'server failure for `Factory.createAccount()`'
-        response.success = createAccountSuccess
-    } catch(error){
-        response.action += '__ERROR: ' + error.message
-    }
-}
-/**
- * Handles various createItem function calls from the LLM, which creates a summary for a specified item and prepares the frontend instruction for displaying the summary. Mutates `response` based on the success of the summary creation operation.
- * @requires mItemType
- * @param {string} type - The type of item to create (e.g., 'Action', 'Stance', 'Value', etc.)
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} data - The arguments provided for the function call
- * @param {Avatar} Avatar - The avatar instance (`this`)
- * @returns {Promise<void>} - Mutates `response` based on the success of the summary creation operation
- */
-async function mFunction_createSummary(type, response, data, Avatar){
-    data.type = type
-    const Item = mItem(data, Avatar)
-    response.success = await Item.save()
-    if(response.success){
-        Avatar.frontendInstructions = { command: 'createItem', itemId: Item.id, item: Item.item, }
-        response.action = `Creation was successful; **important AI reference**, REMEMBER itemId: ${ Item.id }; inform member that they can find and click on the item in the appropriate collection list (${ type }) to make it active for discussion and further updates`
-    } else
-        response.action = `error creating summary for given argument title: ${ data?.title ?? 'New Item' } - DO NOT TRY AGAIN until member asks for it`
-}
-/**
- * Handles the 'getSummary' function call from the LLM, which retrieves the summary of a specified item and prepares the frontend instruction for displaying the summary. Mutates `response` based on the success of the retrieval operation.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {Avatar} Avatar - The avatar instance (`this`)
- * @returns {Promise<void>} - Mutates `response` based on the success of the summary retrieval operation
- */
-async function mFunction_getSummary(response, Avatar){
-    const { function: functionName, itemId, summaryOnly=true, } = response
-    try {
-        const Item = await Avatar.item({ id: itemId, }, 'GET', true)
-        if(!Item?.id?.length || !Item.summary?.length)
-            throw new Error(`No summary found for item ${ itemId }`)
-        response.item = summaryOnly
-            ? { id: Item.id, summary: Item.summary, }
-            : Item.item
-        response.action = 'Requested content found in `item` field, share info with member'
-        response.success = true
-    } catch(err) { // on fail, send back the current collection with `{ id, title, }` in order to suffuse intelligence with most recent options
-        const collections = await Avatar.activeBot.collections()
-            ?? []
-        console.log(`mFunction_getSummary()::error retrieving summary for itemId: ${ itemId } with function: ${ functionName }`, err, collections)
-        response.collections = collections.map(c=>({ id: c.id, title: c.title, }))
-        response.action = `I was unable to retrieve the content for the itemId (${ itemId }) you requested, ` + (
-            collections?.length
-                ? `but review the collections included; if any titles match the content you are trying to access, run the \`${ functionName }\` tool again with the correct itemId. Otherwise show the list to the member and see if they want to proceed with any of those items for discussion.`
-                : 'and no collections are currently available for this intelligence.'
-        )
-    }
-}
-/**
- * Handles the 'obscure' function call from the LLM, which obscures aspects of a specified item and prepares the frontend instruction for the update. Mutates `response` and `Avatar` based on the success of the obscure operation. An extension/decorator of the `updateSummary` function.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the obscure operation
- * @param {Avatar} Avatar - The avatar instance (`this`)
- * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the success of the obscure operation
- */
-async function mFunction_obscure(response, toolArguments, Avatar){
-    const { itemId, } = response
-    const { obscuredSummary, } = toolArguments
-    if(!itemId?.length || !obscuredSummary?.length){
-        response.action = `No obscured content provided for itemId: ${ itemId ?? 'unknown' }. Check with member.`
-        response.success = false
-        return
-    }
-    response.action = obscuredSummary
-    response.deleteThread = true
-    const { summary, } = await Avatar.itemUpdate({ id: itemId, summary: obscuredSummary })
-    response.success = !!summary?.length
-    Avatar.frontendInstructions = {
-        command: 'updateItemSummary',
-        itemId,
-        summary,
-    }
-    Avatar.backupResponses = {
-        agent: Avatar.activeBot.type,
-        message: `I have successfully obscured the content you requested. If you would like to review the obscured content, please click on the item in the appropriate collection list to make it active for discussion.`,
-        type: 'system',
-    }
-}
-/**
- * Handles the 'prepareSummary' function call from the LLM, which prepares a summary for sharing by setting the appropriate response properties and backup response. Mutates `response` and `Avatar` based on the provided summary and warnings.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the prepare summary operation
- * @param {Avatar} Avatar - The avatar instance (`this`)
- * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the provided summary and warnings
- */
-async function mFunction_prepareSummary(response, toolArguments, Avatar){
-    Avatar.backupResponses = {
-        message: `I encountered an unexpected error while preparing content for sharing, please try again.`,
-        type: 'system',
-    }
-    const { summary, preparedSummary, warnings, } = toolArguments
-    response.deleteThread = true
-    response.preparedSummary = summary
-        ?? preparedSummary
-    if(warnings?.length)
-        response.warnings = warnings
-}
-/**
- * Handles the 'registerCandidate' function call from the LLM, which registers a candidate in the system and prepares the response message based on the success of the registration. Mutates `response` based on the success of the registration operation.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the registration process
- * @param {Factory} Factory - The factory instance used to register the candidate
- * @returns {Promise<void>} - Mutates `response` based on the success of the registration operation
- */
-async function mFunction_registerCandidate(response, toolArguments, Factory){
-    const { avatarName, email: registerEmail, humanName, type: registrationType, } = toolArguments
-    const registrant = await Factory.registerCandidate({ avatarName, email: registerEmail, humanName, registrationType, })
-    response.action = !registrant
-        ? 'error registering candidate in system; notify member of system error and continue discussing MyLife organization'
-        : 'candidate registered in system; let them know they will be contacted by email within the week and ask if they have any further questions'
-    response.success = !!registrant
-}
-/**
- * Handles the 'updateSummary' function call from the LLM, which updates the summary of a specified item and prepares the frontend instruction for displaying the updated summary. Mutates `response` and `Avatar` based on the success of the update operation.
- * @param {object} response - The initial response object to be updated based on the function call outcome
- * @param {object} toolArguments - The arguments provided for the update process
- * @param {Avatar} Avatar - The avatar instance used to update the summary
- * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the success of the update operation
- */
-async function mFunction_updateSummary(response, toolArguments, Avatar){
-    const { itemId: id, summary, } = toolArguments
-    let backupResponse = {
-        agent: 'server',
-        message: `I encountered an unexpected error while updating item with id: "${ id }". Please try again.`,
-        type: 'system',
-    }
-    if(!id?.length || !summary?.length){
-        response.action = 'Unsuccessful: Tell member to click on an appropriate collection item (like a memory, story, etc) to identify it as active which generates a valid `itemId`'
-        return
-    }
-    const item = await Avatar.itemUpdate({ id, summary, })
-    const success = item?.id?.length
-    response.cancelResponse = true
-    response.success = success
-    if(success)
-        backupResponse = {
-            agent: Avatar.activeBot.type,
-            message: `Wonderful: I have successfully updated the item's summary based on our conversation. I'm ready for more updates or we can move on to something else!`,
-            type: 'chat',
-        }
-    if(Avatar.livingMemory?.item?.id===id)
-        Avatar.clearBackupResponses()
-    else{
-        Avatar.backupResponses = backupResponse
-        Avatar.frontendInstructions = {
-            command: 'updateItemSummary',
-            itemId: id,
-            summary,
-        }
     }
 }
 /**
@@ -3330,70 +3033,14 @@ async function mInit(factory, llmServices, Avatar, botAgent, assetAgent){
     Avatar.experiencesLived = await factory.experiencesLived(false)
 }
 /**
- * Instantiates a new item and returns the item object.
- * @param {object} item - The item data
- * @param {Avatar} Avatar - The Avatar instance
- * @returns {Item} - The item object (or any extender class: Action, Stance, Value, Memory, etc)
- */
-function mItem(item, Avatar){
-    /* validate request */
-    let Item
-    const {
-        assistantType,
-        content,
-        form,
-        id=Avatar.newGuid,
-        summary=content,
-        title='New Item',
-        type='memory',
-    } = item
-    item = {
-        ...item,
-        ...{ // validated fields
-            assistantType,
-            summary,
-            title,
-            type,
-        },
-        ...{ // forced fields
-            id,
-            mbr_id: Avatar.mbr_id,
-            name: `${ type }_${ form }_${ title.substring(0,64) }_${ Avatar.mbr_id }`,
-        }
-    }
-    try {
-        switch(type.toLowerCase()){
-            case 'action':
-                Item = new Action(item, Avatar)
-                break
-            case 'entry':
-                Item = new Entry(item, Avatar)
-                break
-            case 'issue':
-                Item = new Issue(item, Avatar)
-                break
-            case 'value':
-                Item = new Value(item, Avatar)
-                break
-            case 'memory':
-            default:
-                Item = new Memory(item, Avatar)
-                break
-        }
-    } catch(error){
-        console.log('mIitem()::error', error)
-    }
-    return Item
-}
-/**
  * Handles the MCP completion process.
  * @param {string} type - The type of the MCP completion, i.e., `prompt`, `resource`
  * @param {string} reference - The reference--name [for prompt] or uri [for resource]--for the MCP completion
- * @param {object} argument - The argument object containing the MCP completion data { name, value, }
- * @param {object} contextArguments - The `context.arguments` object for the MCP completion { ...each node is key/value pair for context history }
- * @param {object} sessionMeta - The session metadata for the MCP completion
+ * @param {Object} argument - The argument object containing the MCP completion data { name, value, }
+ * @param {Object} contextArguments - The `context.arguments` object for the MCP completion { ...each node is key/value pair for context history }
+ * @param {Object} sessionMeta - The session metadata for the MCP completion
  * @param {Koa} ctx - The Koa context object
- * @returns {Promise<object>} - The result of the MCP completion: { error, result, }
+ * @returns {Promise<Object>} - The result of the MCP completion: { error, result, }
  */
 async function mMcpCompletionRequest(type, reference, argument, contextArguments, sessionMeta, ctx, factory, avatar){
     const completeLimit=100,
@@ -3545,12 +3192,12 @@ async function mMcpPromptCompletion(promptName, promptArgumentName, completionVa
  * Handles the MCP prompt request.
  * @param {string} id - The request ID
  * @param {string} name - The prompt name
- * @param {object} args - The prompt arguments
- * @param {object} sessionMeta - The session metadata for the MCP prompt request
+ * @param {Object} args - The prompt arguments
+ * @param {Object} sessionMeta - The session metadata for the MCP prompt request
  * @param {Koa} ctx - The Koa context object
  * @param {AgentFactory|MyLifeFactory} factory - The factory object to use for the MCP prompt request
  * @param {Avatar} avatar - The avatar object to use for the MCP prompt request
- * @returns {Promise<object>} - The result of the MCP prompt request: { description, messages, }
+ * @returns {Promise<Object>} - The result of the MCP prompt request: { description, messages, }
  */
 async function mMcpPromptRequest(id, name, args, sessionMeta, ctx, factory, avatar){
     let error,
@@ -3648,8 +3295,8 @@ async function mMcpPromptRequest(id, name, args, sessionMeta, ctx, factory, avat
  * @param {string} type - The type of the MCP completion; enum: [`completion`, `function`, `resource`]
  * @param {string} functionName - The name of the function to call for the MCP completion
  * @param {string|object} data - The object containing key/value pairs to inform the completion
- * @param {object} contextArguments - The context arguments to be used
- * @param {object} sessionMeta - The session metadata for the MCP completion
+ * @param {Object} contextArguments - The context arguments to be used
+ * @param {Object} sessionMeta - The session metadata for the MCP completion
  * @param {Koa} ctx - The Koa context object
  * @param {AgentFactory|MyLifeFactory} factory - The factory object to use for the call
  * @param {Avatar|Q} avatar - The avatar instance
@@ -3699,10 +3346,10 @@ async function mMcpRequestResponse(type='function', functionName, data, contextA
  * Creates the MCP completion arguments based on the provided arguments, completion name, and value.
  * @todo - mcp inspector **not** correctly passing contextArguments; from spec: "For prompts or URI templates with multiple arguments, clients should include **previous completions** in the context.arguments object to provide context for subsequent requests." [emphasis mine]
  * @todo - gate number of db calls to prevent abuse
- * @param {object} args - The arguments object containing the MCP completion data
+ * @param {Object} args - The arguments object containing the MCP completion data
  * @param {string|object} data - The object containing key/value pairs to inform the completion
  * @param {string} contextArguments - The context arguments to be used
- * @param {object} sessionMeta - The session metadata for the MCP completion
+ * @param {Object} sessionMeta - The session metadata for the MCP completion
  * @param {Koa} ctx - The Koa context object
  * @param {AgentFactory|MyLifeFactory} factory - The factory object to use for the call
  * @param {Avatar|Q} avatar - The avatar instance
@@ -3742,12 +3389,12 @@ function mMcpRequestArgs(args, data, contextArguments, sessionMeta, ctx, factory
 /**
  * Passthrough to call a function on the active bot or avatar, passing the MCP data to it.
  * @param {string} functionName - The function name to call
- * @param {object} mcpData - The MCP data to pass to the function
- * @param {object} sessionMeta - The session metadata
+ * @param {Object} mcpData - The MCP data to pass to the function
+ * @param {Object} sessionMeta - The session metadata
  * @param {Koa} ctx - The context object
- * @param {object} factory - The factory object to use for the call
+ * @param {Object} factory - The factory object to use for the call
  * @param {Avatar} avatar - The avatar instance
- * @returns {object} - The MCP-ready result of the function call
+ * @returns {Object} - The MCP-ready result of the function call
  */
 async function mMcpFunction(functionName, mcpData, sessionMeta, ctx, factory, avatar){
     if(!functionName?.length)
@@ -3771,11 +3418,11 @@ async function mMcpFunction(functionName, mcpData, sessionMeta, ctx, factory, av
  * Handles MCP resource requests, such as fetching resources based on the provided URI and any arguments/context.
  * @todo - query params should be passed to function
  * @param {string} uri - The URI of the MCP resource request
- * @param {object} sessionMeta - The session metadata
+ * @param {Object} sessionMeta - The session metadata
  * @param {Koa} ctx - The context object
  * @param {AgentFactory|MyLifeFactory} factory - The factory object
  * @param {Avatar|Q} avatar - The avatar instance
- * @return {Promise<object>} - The result of the MCP resource request { error, resourceListChanged, result, }
+ * @return {Promise<Object>} - The result of the MCP resource request { error, resourceListChanged, result, }
  */
 async function mMcpResourceRequest(uri, sessionMeta, ctx, factory, avatar){
     if(sessionMeta.resources.has(uri))
@@ -3894,10 +3541,10 @@ async function mcp_get_summary(mcpdata, sessionMeta, ctx, factory){
 }
 /**
  * Obscures a summary or item content using the avatar bot.
- * @param {object} mcpdata - The MCP data object containing `itemId` and optional `obscuredSummary`
- * @param {object} sessionMeta - The session metadata
+ * @param {Object} mcpdata - The MCP data object containing `itemId` and optional `obscuredSummary`
+ * @param {Object} sessionMeta - The session metadata
  * @param {Koa} ctx - The context object
- * @returns {Promise<object>} - The result of the obscuration process
+ * @returns {Promise<Object>} - The result of the obscuration process
  */
 async function mcp_obscure(mcpdata, sessionMeta, ctx, factory, avatar){
     const { forceServer=false, itemId, obscuredSummary, } = mcpdata
@@ -4043,7 +3690,7 @@ async function mcp_switch_bot(mcpdata, sessionMeta, ctx, factory, avatar){
             isError: true,
         }
     else {
-        const { id: botId, responses, success, } = await avatar.setActiveBot(id, false)
+        const { id: botId, responses, success, } = await avatar.setActiveBot(id, null, false)
         if(!success || botId!==id)
             result = {
                 content: [{
@@ -4135,11 +3782,11 @@ function mPruneExperience(Experience){
  * - others are common to living, but with `reliving`, the biographer bot (only narrator allowed in .10) incorporate any user-contributed contexts or imrpovements to the memory summary that drives the living and sharing. All by itemId.
  * - if user "interrupts" then interruption content should be added to memory updateSummary; doubt I will keep work interrupt, but this too is hopefully able to merely be embedded in the biographer bot instructions.
  * Currently testing efficacy of all instructions (i.e., no callbacks, as not necessary yet) being embedded in my biog-bot, `madrigal`.
- * @param {object} item - The memory object
+ * @param {Object} item - The memory object
  * @param {string} memberInput - The member input (or simply: NEXT, SKIP, etc.)
  * @param {BotAgent} BotAgent - The Bot Agent instance
  * @param {Avatar} Avatar - Member Avatar instance
- * @returns {Promise<object>} - The reliving memory object for frontend to execute: 
+ * @returns {Promise<Object>} - The reliving memory object for frontend to execute: 
  */
 async function mReliveMemoryNarration(item, memberInput, BotAgent, Avatar){
     console.log('Avatar::mReliveMemoryNarration()::memberInput', memberInput)
@@ -4171,7 +3818,7 @@ async function mReliveMemoryNarration(item, memberInput, BotAgent, Avatar){
  * @param {string|object} script - The routine script, converts JSON to object { cast, description, developers, events, files, name, public, purpose, status, title, version, }
  * @param {Avatar} Avatar - The avatar instance
  * @param {BotAgent} BotAgent - The BotAgent instance
- * @returns {object} - Synthetic Routine object (if maintained, develop into class; presumed it will be deleted altogether and folded into simple experiences) { cast, description, developers, events, purpose, title, }
+ * @returns {Object} - Synthetic Routine object (if maintained, develop into class; presumed it will be deleted altogether and folded into simple experiences) { cast, description, developers, events, purpose, title, }
  */
 function mRoutine(script, Avatar, BotAgent){
     if(typeof script === 'string')
@@ -4221,51 +3868,9 @@ function mRoutine(script, Avatar, BotAgent){
     }
 }
 /**
- * Sets core values in the member's dataservice core. USE WITH CAUTION, as this can overwrite important data if used improperly.
- * Note: when passed an array of { key, value } objects, it reduces to an object, so both formats are accepted.
- * Note: All `value` typeof Array will by default completely overwrite underlying array; only specified properties (like `feedback`) add/remove.
- * @todo - run through consent engine
- * @param {Array|Object} values - The values to set in the core, either as an array of { key, value } objects or as a single object with key-value pairs.
- * @returns {Promise<object>} - The updated values in `core` (in case something didn't match, can be reviewed and verified)
- */
-async function mSetCoreValues(coreValues, Factory){
-    const response = { input: coreValues, success: false, }
-    try {
-        if(typeof coreValues === 'string')
-            coreValues = JSON.parse(coreValues)
-        if(Array.isArray(coreValues))
-            coreValues = coreValues.reduce((acc, { key, value }) => ({ ...acc, [key]: value }), {})
-        response.result = await Factory.setCoreValues(coreValues)
-        response.success = true
-    } catch(err) {
-        response.error = err
-        // extract from Factory.core only the keys from values
-        response.result = {}
-        const keys = Object.keys(coreValues)
-        for(const key of keys)
-            response.result[key] = Factory.core[key]
-        console.error('Error setting core values:', response.error.message, coreValues, response.result)
-    }
-    return response
-}
-/**
- * Request to set Core Values 
- * @param {Array|object} coreValues - The core values to set, either as an array of { key, value } objects or as a single object with key-value pairs.
- * @param {string} label - Context for the type of core values being set
- * @param {AgentFactory} Factory - The AgentFactory instance to use for setting core values
- * @return {Promise<object>} - The response from setting core values, including success status and any messages for the user
- */
-async function mSetCoreValuesResponse(coreValues, label, Factory){
-    const response = await mSetCoreValues(coreValues, Factory)
-    response.action = response?.success
-        ? `Data has been updated based on conversation; see response \`result\`; Continue from previous conversation point or pursue new topics based on updated information.`
-        : `unexpected error while updating ${ label } information; ask to try again`
-    return response
-}
-/**
  * Validate provided registration id.
  * @private
- * @param {object} botId - The active bot object.
+ * @param {Object} botId - The active bot object.
  * @param {AgentFactory} factory - AgentFactory object.
  * @param {Guid} validationId - The registration id.
  * @returns {Promise<Object>} - The validation result: { registrationData, responses, success, }.
