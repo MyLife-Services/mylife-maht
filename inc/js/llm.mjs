@@ -492,7 +492,7 @@ async function mConversationCompaction(Bot, messages, options){
             const transcript = `Transcript of historical exchanges${ fidelitySummary.length ? ' (after summarized content)' : '' }\n`
                 + mMessagesTranscript(provider, fidelityTranscript)
             const transcriptMessage = {
-                content: transcript,
+                content: [{ text: transcript, type: 'output_text', }], // assistant items reject string content (coerced to `input_text`)
                 role: 'assistant',
                 type: 'message',
             }
@@ -500,7 +500,7 @@ async function mConversationCompaction(Bot, messages, options){
                 const summary = await Bot.summarizeMessages(mMessagesTranscript(provider, fidelitySummary))
                 if(summary?.length){
                     const summaryMessage = {
-                        content: summary,
+                        content: [{ text: summary, type: 'output_text', }],
                         role: 'assistant',
                         type: 'message',
                     }
@@ -558,18 +558,15 @@ function mConversationInputItem(item){
                     switch(_type){
                         case 'input_text':
                         case 'output_text':
+                        case 'text':
                             if(text?.length)
-                                return { type: _type, text, }
+                                return { type: role==='assistant' ? 'output_text' : 'input_text', text, } // part type must match role; stored type is not trusted
                             break
                         case 'input_image':
                             if(file_id?.length)
                                 return { detail, file_id, type: _type, }
                             if(image_url?.length)
                                 return { detail, image_url, type: _type, }
-                            break
-                        case 'text':
-                            if(text?.length)
-                                return { type: role==='assistant' ? 'output_text' : 'input_text', text, }
                             break
                     }
                 })
@@ -662,7 +659,7 @@ async function mConversationModernize(openai, conversation_id, Bot, options={}){
         .filter(Boolean)
     const history = await mConversationCompaction(Bot, messages, { compactionThreshold, exchangeFidelity, })
     items.push(...history)
-    conversation = await openai.conversations.create({ items: items.slice(0, mMaxConversationItemBatchSize), metadata, })
+        conversation = await openai.conversations.create({ items: items.slice(0, mMaxConversationItemBatchSize), metadata, })
     for(let i=mMaxConversationItemBatchSize; i<items.length; i+=mMaxConversationItemBatchSize){
         const batch = items.slice(i, i + mMaxConversationItemBatchSize)
         await openai.conversations.items.create(conversation.id, { items: batch, })
