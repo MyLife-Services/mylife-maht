@@ -534,9 +534,30 @@ class BotFactory extends EventEmitter{
 			}
 			return false
 		}
-		const prompt = `# OBSCURE\nSummary: "${ summary }"`
-		const provider = { ...mGetProvider(mGeneralFunctioneer?.llmProviders), variables: { id, summary, }, }
-		await mLLMServices.getLLMResponse(undefined, provider, prompt, this, Avatar)
+		const instructions = `I obscure summaries so that no human names are present: I replace every human name reference with the capitalized first letter of the name(s), e.g. "John Doe is at Google" becomes "J is at Google". I respond ONLY with the complete obscured summary text, nothing else.`
+		const { model, } = mGetProvider(mGeneralFunctioneer?.llmProviders) ?? {}
+		const { content: obscuredSummary, } = await mLLMServices.chatCompletion(instructions, summary, model) ?? {}
+		const { summary: updatedSummary, } = obscuredSummary?.length
+			? await this.updateItem({ id, summary: obscuredSummary, }) ?? {}
+			: {}
+		if(!updatedSummary?.length){
+			Avatar.backupResponses = {
+				agent: Avatar.activeBot.type,
+				message: `I was unable to obscure the item: ${ obscuredSummary?.length ? 'update failed' : 'no obscured content returned' }`,
+				type: 'system',
+			}
+			return false
+		}
+		Avatar.frontendInstructions = {
+			command: 'updateItemSummary',
+			itemId: id,
+			summary: updatedSummary,
+		}
+		Avatar.backupResponses = {
+			agent: Avatar.activeBot.type,
+			message: `I have successfully obscured the content you requested. If you would like to review the obscured content, please click on the item in the appropriate collection list to make it active for discussion.`,
+			type: 'system',
+		}
 		return true
 	}
     /**
