@@ -10,6 +10,10 @@
         "format": "uuid",
         "type": "string"
       },
+      "reason": {
+        "description": "An explanation of why the bot believes this is out of scope with respect to its current responsibilities.",
+        "type": "string"
+      },
       "request": {
         "description": "The original out-of-scope request from the member",
         "type": "string"
@@ -17,6 +21,7 @@
     },
     "required": [
       "botId",
+      "reason",
       "request"
     ]
   },
