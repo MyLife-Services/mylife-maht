@@ -9,6 +9,7 @@ import Dataservices from './dataservices.mjs'
 import Globals from './globals.mjs'
 import LLMServices from './llm.mjs'
 import { Conversation, Message } from './models.mjs'
+import { warmObserver, } from './agents/system/observer.mjs'
 const Menu = await import('./menu.mjs') // optional: frontends without menus omit `menu.mjs`
 	.then(module=>module.default)
 	.catch(error=>{
@@ -69,6 +70,7 @@ const mSchemas = {
 /* module construction functions */
 mConfigureSchemaPrototypes()
 await mPopulateBotInstructions() // populates mBotInstructions
+warmObserver(mBotCards()) // no `await`: preload routing model in background; never throws
 /* modular infrastructure bots */
 const mGeneralFunctioneer = mBotInstructions['general-functioneer']
 /* logging/reporting */
@@ -163,17 +165,7 @@ class BotFactory extends EventEmitter{
 	 * @returns {object[]} - Routing cards `{ description, id, name, outOfScope, skills, type, version, }`; `outOfScope` is the template's list of negative-match phrases
 	 */
 	botCards(){
-		return Object.values(mBotInstructions)
-			.filter(template=>template?.skills?.length)
-			.map(({ outOfScope=[], purpose, skills, type, version, })=>({
-				description: purpose,
-				id: type,
-				name: skills[0]?.name ?? type,
-				outOfScope,
-				skills,
-				type,
-				version,
-			}))
+		return mBotCards()
 	}
 	/*
 	 * Returns bot greetings for a given bot type, if they exist in the bot instructions.
@@ -1779,6 +1771,24 @@ async function mBuildSchemas(){
  * @requires mDataservices
  * @returns {Promise<void>} - Resolves when the bot instructions have been populated in modular space
  */
+/**
+ * Builds routing cards from bot-instruction templates that define `skills`.
+ * @module
+ * @returns {object[]} - Routing cards `{ description, id, name, outOfScope, skills, type, version, }`
+ */
+function mBotCards(){
+	return Object.values(mBotInstructions)
+		.filter(template=>template?.skills?.length)
+		.map(({ outOfScope=[], purpose, skills, type, version, })=>({
+			description: purpose,
+			id: type,
+			name: skills[0]?.name ?? type,
+			outOfScope,
+			skills,
+			type,
+			version,
+		}))
+}
 async function mPopulateBotInstructions(){
 	const botTemplates = await mDataservices.botInstructions()
 	botTemplates

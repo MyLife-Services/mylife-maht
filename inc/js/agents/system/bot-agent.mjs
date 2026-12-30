@@ -27,6 +27,7 @@ const mCompactionThreshold=parseInt(SYSTEM_COMPACTION_THRESHOLD) || 100,
 class Bot {
 	#agentInstructions // [] of { id, instructions: [{ skillId, instruction, }] } **note**: id=agentId; one entry per agent
 	#chatBlock=false
+	#consulted // `{ declined, }` while this bot is answering a `callAvatar` consult from another bot; otherwise `undefined`
 	#collectionsAgent
 	#conversation
 	#documentName
@@ -123,11 +124,13 @@ class Bot {
 	 * @param {Avatar} avatar - The Member Avatar instance
 	 * @returns {Promise<Conversation>} - The Conversation instance updated with the chat exchange
 	 */
-	async chat(message, originalMessage, allowSave=true, avatar){
+	async chat(message, originalMessage, allowSave=true, avatar, { consulted=false, }={}){
 		if(this.isMyLife && !this.isAvatar)
 			throw new Error('Only Q, MyLife Corporate Intelligence, is available for non-member conversation.')
 		this.chatBlock(true)
 		let Conversation
+		if(consulted)
+			this.#consulted = { declined: false, }
 		try {
 			Conversation = await this.getConversation()
 			let interceptSuccess = false
@@ -143,9 +146,27 @@ class Bot {
 		} catch(error) {
 			console.error('Error during chat:', error)
 		} finally {
+			if(Conversation && this.#consulted)
+				Conversation.consultDeclined = this.#consulted.declined // read by `BotAgent.routeRequest`
+			this.#consulted = undefined
 			this.chatBlock(false)
 		}
 		return Conversation
+	}
+	/**
+	 * Whether this bot is currently answering a `callAvatar` consult from another bot. Consulted bots must not route onward.
+	 * @returns {boolean}
+	 */
+	get consulted(){
+		return !!this.#consulted
+	}
+	/**
+	 * Called by the `callAvatar` handler when a consulted bot itself deems the request out-of-scope; the consult resolves as declined.
+	 * @returns {void}
+	 */
+	consultDecline(){
+		if(this.#consulted)
+			this.#consulted.declined = true
 	}
 	/**
 	 * Blocks chat functions during critical operations to prevent memory update conflicts. Should be used in conjunction with `try...finally` to ensure proper unblocking.
@@ -1012,13 +1033,50 @@ class BotAgent {
     }
 
 	/**
+	 * Routes an out-of-scope request: the Observer ranks the member's other bots, the top-ranked bot is consulted (a real chat in its own conversation with its own tools; the active bot is NOT changed). A consulted bot that declines (itself calls `callAvatar`) or yields nothing is excluded and the request re-ranked, up to `maxConsults` times.
+	 * @param {Object} param - `{ allowSave, avatar, callerBotId, request, }`
+	 * @returns {Promise<Object>} - `{ answer, choices, match, success, }`; `answer`/`match` are `undefined` when no bot could help
+	 */
+	async routeRequest({ allowSave=true, avatar, callerBotId, request, }={}){
+		const maxConsults = 2 // hard cap: guarantees termination
+		const excludedBotIds = []
+		let success = false
+		for(let attempt = 1; attempt<=maxConsults; attempt++){
+			const { action, choices=[], success: observed, } = await this.observe({ callerBotId, excludedBotIds, request, })
+			success = !!observed
+			console.log(`BotAgent::routeRequest observer outcome (attempt ${ attempt }): ${ action }, success: ${ observed }, excluded: ${ excludedBotIds.length }, choices: ${ choices.map(({ name, type, score, })=>`${ name }/${ type }/${ score?.toFixed(3) }`).join(', ') || 'none' }`)
+			if(action==='none' || !choices.length)
+				break
+			const [match] = choices // highest-ranked answers; the rest are offered as buttons
+			const Bot = this.bot(match.botId)
+			if(!Bot){
+				excludedBotIds.push(match.botId)
+				continue
+			}
+			console.log(`BotAgent::routeRequest consulting ${ match.name } (${ match.type }, ${ match.botId }); active bot remains ${ this.activeBot?.type }`)
+			const Conversation = await Bot.chat(request, request, allowSave, avatar, { consulted: true, })
+			const texts = (Conversation?.getMessages(true) ?? [])
+				.map(({ content, message, })=>message ?? content)
+				.filter(text=>typeof text==='string' && text.length)
+			if(Conversation?.consultDeclined || !texts.length){
+				console.log(`BotAgent::routeRequest ${ match.name } declined or produced nothing; excluding and re-ranking`)
+				excludedBotIds.push(match.botId)
+				continue
+			}
+			return { answer: texts.join('\n\n'), choices, match, success: true, }
+		}
+		return { answer: undefined, choices: [], match: undefined, success, }
+	}
+	/**
 	 * Ranks the member's other bots for an out-of-scope request via the shared Observer.
-	 * @param {Object} param - `{ callerBotId, request, }`
+	 * @param {Object} param - `{ callerBotId, excludedBotIds, request, }`
 	 * @returns {Promise<Object>} - Observer outcome `{ action, margin, ranked, success, }`
 	 */
-	async observe({ callerBotId, request, }={}){
+	async observe({ callerBotId, excludedBotIds=[], request, }={}){
 		const candidates = this.#bots.map(({ id: botId, name, type, })=>({ botId, name, type, }))
-		return await this.#observer.observe({ callerBotId, candidates, cards: this.#factory.botCards(), request, })
+		const cards = this.#factory.botCards()
+		console.log(`BotAgent::observe candidates: ${ candidates.map(({ name, type, })=>`${ name }/${ type }`).join(', ') }; routing cards: ${ cards.map(({ id, version, })=>`${ id }@${ version }`).join(', ') || 'NONE (templates lack \`skills\`; check bot-instructions in database)' }`)
+		return await this.#observer.observe({ callerBotId, candidates, cards, excludedBotIds, request, })
 	}
     /**
      * Cascade search for variable through: bot => botAgent => Avatar => factory => factory.core; returns string even if complex object found.

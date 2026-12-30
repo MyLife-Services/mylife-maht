@@ -1209,10 +1209,11 @@ class Avatar extends EventEmitter {
      * Processes a tool call from the LLM and returns the response.
      * @param {string} functionName - The name of the function to call
      * @param {Object} toolArguments - The required arguments for the function call
+     * @param {Bot} Bot - The Bot that made the tool call, which may not be the active bot (optional)
      * @returns {Promise<Object>} - The MyLife Tool Call response object
      */
-    async llmFunctionCall(name, toolArguments){
-        return await runFunctionCall(name, toolArguments, this.#factory, this, this.#llmServices)
+    async llmFunctionCall(name, toolArguments, Bot){
+        return await runFunctionCall(name, toolArguments, this.#factory, this, this.#llmServices, Bot)
     }
     /**
      * Logs out the current session, removing relevant MyLife session artifacts.
@@ -1379,6 +1380,14 @@ class Avatar extends EventEmitter {
      */
     async observe(param){
         return await this.#botAgent.observe(param)
+    }
+    /**
+     * Routes an out-of-scope request to the member's best-matching other bot (see `BotAgent.routeRequest`), without changing the active bot.
+     * @param {Object} param - `{ callerBotId, request, }`
+     * @returns {Promise<Object>} - `{ answer, choices, match, success, }`
+     */
+    async routeRequest({ callerBotId, request, }={}){
+        return await this.#botAgent.routeRequest({ allowSave: mAllowSave, avatar: this, callerBotId, request, })
     }
 	/**
 	 * Populate an object with data, alters in place the incoming class instance.

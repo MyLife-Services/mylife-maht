@@ -1,5 +1,4 @@
 import OpenAI from 'openai'
-import { pipeline } from '@huggingface/transformers'
 import { a2aExternalRequest, } from './controllers/a2a-functions.mjs'
 import { mcpCall, } from './controllers/mcp-functions.mjs'
 /* module constants */
@@ -270,7 +269,7 @@ class LLMServices {
                                             call.arguments = JSON.parse(call.arguments)
                                         const { call_id, id: function_id, name, status, } = call
                                         let { arguments: args, } = call
-                                        const toolResponse = await Avatar.llmFunctionCall(name, args)
+                                        const toolResponse = await Avatar.llmFunctionCall(name, args, Bot)
                                         const { cancelResponse=false, deleteThread=false, ..._toolResponse } = toolResponse
                                         if(deleteThread)
                                             deleteConversation = true

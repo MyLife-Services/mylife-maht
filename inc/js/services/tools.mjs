@@ -1,9 +1,9 @@
 /** Document exists as an extensible service worker to handle any internal functions via llm tool function call; operated by the Avatar/Digital Self */
 import { createItem, } from '../models.mjs'
 /* modular functions */
-async function runFunctionCall(functionName, toolArguments, Factory, Avatar, llmServices){
+async function runFunctionCall(functionName, toolArguments, Factory, Avatar, llmServices, Bot){
     try {
-        const response = await mFunctionCall(functionName, toolArguments, Factory, Avatar, llmServices)
+        const response = await mFunctionCall(functionName, toolArguments, Factory, Avatar, llmServices, Bot)
         return response
     } catch(error) {
         console.error(`runFunctionCall()::error running function call for functionName: ${ functionName } with arguments:`, toolArguments, error)
@@ -23,7 +23,7 @@ async function runFunctionCall(functionName, toolArguments, Factory, Avatar, llm
  * @param {Avatar} Avatar - The avatar instance (`this`)
  * @returns {Promise<Object>} - The MyLife Tool Call response object
  */
-async function mFunctionCall(functionName, toolArguments, Factory, Avatar, llmServices){
+async function mFunctionCall(functionName, toolArguments, Factory, Avatar, llmServices, Bot){
     const itemId = toolArguments?.itemId,
         response = { // use `cancelResponse` to end tool call (MyLife system handles) and `deleteThread` to delete temporary conversation, as in actors and scripts
             itemId,
@@ -32,7 +32,7 @@ async function mFunctionCall(functionName, toolArguments, Factory, Avatar, llmSe
         }
     switch(functionName){
         case 'callAvatar': {
-            throw new Error('CallAvatar not yet implemented')
+            await mFunction_callAvatar(response, toolArguments, Avatar, Bot)
             break
         }
         case 'callExternalAgent': {
@@ -56,7 +56,7 @@ async function mFunctionCall(functionName, toolArguments, Factory, Avatar, llmSe
             break
         }
         case 'changeTitle': {
-            await mFunction_changeTitle(response, toolArguments, Avatar)
+            await mFunction_changeTitle(response, toolArguments, Avatar, Bot)
             break
         }
         case 'confirmRegistration': {
@@ -94,7 +94,7 @@ async function mFunctionCall(functionName, toolArguments, Factory, Avatar, llmSe
         case 'getSummary': {
             response.summaryOnly = toolArguments?.summaryOnly
                 ?? true
-            await mFunction_getSummary(response, Avatar)
+            await mFunction_getSummary(response, Avatar, Bot)
             break
         }
         case 'getGeography': {
@@ -126,7 +126,7 @@ async function mFunctionCall(functionName, toolArguments, Factory, Avatar, llmSe
             break
         }
         case 'obscure': {
-            await mFunction_obscure(response, toolArguments, Avatar)
+            await mFunction_obscure(response, toolArguments, Avatar, Bot)
             break
         }
         case 'prepareSummary': {
@@ -164,7 +164,7 @@ async function mFunctionCall(functionName, toolArguments, Factory, Avatar, llmSe
         case 'updateStance':
         case 'updateValue':
         case 'updateSummary': {
-            await mFunction_updateSummary(response, toolArguments, Avatar)
+            await mFunction_updateSummary(response, toolArguments, Avatar, Bot)
             break
         }
         default: {
@@ -176,6 +176,52 @@ async function mFunctionCall(functionName, toolArguments, Factory, Avatar, llmSe
     return response
 }
 /* specific function call handlers */
+/**
+ * Handles the 'callAvatar' function call from the LLM, made when a bot deems a request out-of-scope. The Observer ranks the member's other bots; the top-ranked bot is consulted (a real chat in its own conversation with its own tools; active bot NOT changed) and its answer is sent to the member verbatim, attributed to it, with "Talk with" buttons to make it active. If the consulted bot itself calls `callAvatar` (declares the request out-of-scope) that nested call is stopped, the bot is excluded and the Observer re-ranks (max 2 consults); if nobody can help, the calling bot is told to decline.
+ * @param {Object} response - The initial response object to be updated based on the function call outcome
+ * @param {Object} toolArguments - The arguments provided for the 'callAvatar' function call: `{ botId, reason, request, }`
+ * @param {Avatar} Avatar - The avatar instance (`this`)
+ * @param {Bot} Bot - The Bot that made the tool call (optional)
+ * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the outcome
+ */
+async function mFunction_callAvatar(response, toolArguments, Avatar, Bot){
+    const { request, } = toolArguments
+    if(Bot?.consulted){ // this call comes from a bot already answering a consult: stop here, never route onward
+        Bot.consultDecline() // the outer routing excludes this bot and re-ranks
+        response.cancelResponse = true // removes this call from the consulted bot's conversation so it produces no reply
+        response.success = false
+        console.log(`callAvatar::nested call from consulted ${ Bot.type } stopped; marked as declined`)
+        return
+    }
+    const callerBotId = Bot?.id
+        ?? toolArguments.botId // the system-known calling bot is authoritative; the model-supplied id is the fallback
+    console.log(`callAvatar::called by ${ Bot?.type ?? 'unknown' } (${ callerBotId }), model-supplied botId: ${ toolArguments.botId }, reason: ${ toolArguments.reason }, request: ${ request }`)
+    const { answer, choices, match, success, } = await Avatar.routeRequest({ callerBotId, request, })
+    response.success = !!success
+    if(answer?.length){
+        Avatar.frontendInstructions = {
+            command: 'createInputs',
+            inputs: choices.map(({ botId, name, })=>({
+                id: `callAvatar-${ botId }`,
+                instruction: { command: 'setActiveBot', id: botId, },
+                prompt: `Talk with ${ name }`,
+                type: 'button',
+            })),
+        }
+        Avatar.backupResponses = {
+            agent: match.type,
+            botId: match.botId,
+            message: `**${ match.name }** (${ match.type }) answered for you:\n\n${ answer }`,
+            type: 'chat',
+        }
+        response.cancelResponse = true // the member receives the consulted bot's answer verbatim; the calling bot does not re-relay or paraphrase it
+        response.success = true
+        console.log(`callAvatar::answer from ${ match.name } sent to member (${ answer.length } chars), buttons: ${ choices.length }`)
+        return
+    }
+    console.log(`callAvatar::no bot could help; caller told to decline`)
+    response.action = `None of the member's other bots is a good fit for this request. Do not attempt it yourself; tell the member it is outside what you can help with here and that they can ask their personal avatar.`
+}
 /**
  * Handles the 'callExternalAgent' function call from the LLM, which makes an agent-to-agent request to an external agent and prepares the response based on the success of the request. Mutates `response` and `Avatar` based on the success of the agent-to-agent request.
  * @param {Object} response - The initial response object to be updated based on the function call outcome
@@ -276,7 +322,7 @@ async function mFunction_campaignInitialize(response, toolArguments, Avatar){
  * @param {Avatar} Avatar - The avatar instance (`this`)
  * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the success of the title change operation
  */
-async function mFunction_changeTitle(response, toolArguments, Avatar){
+async function mFunction_changeTitle(response, toolArguments, Avatar, Bot){
     const { itemId, title, } = toolArguments
     let backupResponse = {
         agent: 'server',
@@ -290,7 +336,7 @@ async function mFunction_changeTitle(response, toolArguments, Avatar){
     const { id, } = await Avatar.itemUpdate({ id: itemId, title, })
     if(id?.length){
         backupResponse = {
-            agent: Avatar.activeBotId.type,
+            agent: ( Bot ?? Avatar.activeBot ).type,
             message: `Wonderful: I have successfully changed the item's title to ${ title }`,
             type: 'system',
         }
@@ -374,7 +420,7 @@ async function mFunction_createSummary(type, response, data, Avatar){
  * @param {Avatar} Avatar - The avatar instance (`this`)
  * @returns {Promise<void>} - Mutates `response` based on the success of the summary retrieval operation
  */
-async function mFunction_getSummary(response, Avatar){
+async function mFunction_getSummary(response, Avatar, Bot){
     const { function: functionName, itemId, summaryOnly=true, } = response
     try {
         const item = await Avatar.item({ id: itemId, }, 'GET', true)
@@ -386,7 +432,7 @@ async function mFunction_getSummary(response, Avatar){
         response.action = 'Requested content found in `item` field, share info with member'
         response.success = true
     } catch(err) { // on fail, send back the current collection with `{ id, title, }` in order to suffuse intelligence with most recent options
-        const collections = await Avatar.activeBot.collections()
+        const collections = await ( Bot ?? Avatar.activeBot ).collections()
             ?? []
         console.log(`mFunction_getSummary()::error retrieving summary for itemId: ${ itemId } with function: ${ functionName }`, err, collections)
         response.collections = collections.map(c=>({ id: c.id, title: c.title, }))
@@ -404,7 +450,7 @@ async function mFunction_getSummary(response, Avatar){
  * @param {Avatar} Avatar - The avatar instance (`this`)
  * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the success of the obscure operation
  */
-async function mFunction_obscure(response, toolArguments, Avatar){
+async function mFunction_obscure(response, toolArguments, Avatar, Bot){
     const { itemId, } = response
     const { obscuredSummary, } = toolArguments
     if(!itemId?.length || !obscuredSummary?.length){
@@ -422,7 +468,7 @@ async function mFunction_obscure(response, toolArguments, Avatar){
         summary,
     }
     Avatar.backupResponses = {
-        agent: Avatar.activeBot.type,
+        agent: ( Bot ?? Avatar.activeBot ).type,
         message: `I have successfully obscured the content you requested. If you would like to review the obscured content, please click on the item in the appropriate collection list to make it active for discussion.`,
         type: 'system',
     }
@@ -468,7 +514,7 @@ async function mFunction_registerCandidate(response, toolArguments, Factory){
  * @param {Avatar} Avatar - The avatar instance used to update the summary
  * @returns {Promise<void>} - Mutates `response` and `Avatar` based on the success of the update operation
  */
-async function mFunction_updateSummary(response, toolArguments, Avatar){
+async function mFunction_updateSummary(response, toolArguments, Avatar, Bot){
     const { itemId: id, summary, } = toolArguments
     let backupResponse = {
         agent: 'server',
@@ -485,7 +531,7 @@ async function mFunction_updateSummary(response, toolArguments, Avatar){
     response.success = success
     if(success)
         backupResponse = {
-            agent: Avatar.activeBot.type,
+            agent: ( Bot ?? Avatar.activeBot ).type,
             message: `Wonderful: I have successfully updated the item's summary based on our conversation. I'm ready for more updates or we can move on to something else!`,
             type: 'chat',
         }
