@@ -157,6 +157,24 @@ class BotFactory extends EventEmitter{
 	botButtons(type){
 		return this.botTemplate(type)?.buttons ?? []
 	}
+	/**
+	 * Returns routing cards for every bot type whose template defines `skills`: cross-member core abilities consumed by the Observer. Card shape is A2A-like.
+	 * @public
+	 * @returns {object[]} - Routing cards `{ description, id, name, outOfScope, skills, type, version, }`; `outOfScope` is the template's list of negative-match phrases
+	 */
+	botCards(){
+		return Object.values(mBotInstructions)
+			.filter(template=>template?.skills?.length)
+			.map(({ outOfScope=[], purpose, skills, type, version, })=>({
+				description: purpose,
+				id: type,
+				name: skills[0]?.name ?? type,
+				outOfScope,
+				skills,
+				type,
+				version,
+			}))
+	}
 	/*
 	 * Returns bot greetings for a given bot type, if they exist in the bot instructions.
 	 * @public

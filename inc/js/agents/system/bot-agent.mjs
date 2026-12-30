@@ -1010,6 +1010,16 @@ class BotAgent {
         /* execute request */
 		return await Bot.migrateChat() // no Conversation save
     }
+
+	/**
+	 * Ranks the member's other bots for an out-of-scope request via the shared Observer.
+	 * @param {Object} param - `{ callerBotId, request, }`
+	 * @returns {Promise<Object>} - Observer outcome `{ action, margin, ranked, success, }`
+	 */
+	async observe({ callerBotId, request, }={}){
+		const candidates = this.#bots.map(({ id: botId, name, type, })=>({ botId, name, type, }))
+		return await this.#observer.observe({ callerBotId, candidates, cards: this.#factory.botCards(), request, })
+	}
     /**
      * Cascade search for variable through: bot => botAgent => Avatar => factory => factory.core; returns string even if complex object found.
      * @param {string} variable - Prompt variable name

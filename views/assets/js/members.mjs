@@ -479,6 +479,7 @@ async function mAddMemberMessage(event){
     if(instructions?.length)
         enactInstruction(instructions, 'chat', {
             createItem,
+            setActiveBot,
             updateItem,
             updateItemSummary,
             updateItemTitle,

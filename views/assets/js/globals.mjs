@@ -976,7 +976,7 @@ class Globals {
                 if(input?.length && !inputs.find(_input=>_input.id===input.id))
                     inputs.push(input) // normalize to array
                 for(let _input of inputs){
-                    const { disappear=true, endpoint, id, interfaceLocation='chat', method, prompt, required, type, } = _input
+                    const { disappear=true, endpoint, id, instruction: inputInstruction, interfaceLocation='chat', method, prompt, required, type, } = _input
                     const inputElement = document.createElement('div')
                     inputElement.classList.add('input-container')
                     if(disappear)
@@ -989,7 +989,12 @@ class Globals {
                     if(type==='button'){
                         inputObject.classList.add('button', 'input-button')
                         inputObject.value = prompt
-                        if(endpoint)
+                        if(inputInstruction) // client-side only: enact on click, no server round-trip
+                            inputObject.addEventListener('click', ()=>{
+                                this.removeDisappearingElements()
+                                this.enactInstruction(inputInstruction, functions)
+                            }, { once: true })
+                        else if(endpoint)
                             inputObject.addEventListener('click', async event=>{
                                 const { instructions: dynamicInputResponseInstructions, responses, success, } = await mDatamanager.dynamicInput(endpoint, { method, })
                                 if(responses?.length && success){

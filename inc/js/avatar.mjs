@@ -1372,8 +1372,13 @@ class Avatar extends EventEmitter {
         const missions = await this.#alphaDog.missionsComplete()
         return missions
     }
-    async observer(param){
-        this.#botAgent.observer(param)
+    /**
+     * Ranks the member's other bots for an out-of-scope request (delegates to the shared Observer via the BotAgent).
+     * @param {object} param - `{ callerBotId, request, }`
+     * @returns {Promise<object>} - Observer outcome `{ action, choices, margin, ranked, success, }`
+     */
+    async observe(param){
+        return await this.#botAgent.observe(param)
     }
 	/**
 	 * Populate an object with data, alters in place the incoming class instance.
