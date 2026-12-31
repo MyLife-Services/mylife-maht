@@ -74,6 +74,24 @@ class LLMServices {
         return true
     }
     /**
+     * Appends an `assistant` message to an existing conversation without running the model, used to record server-side events such as a passed request.
+     * @param {string} conversation_id - OpenAI conversation id (`conv_`)
+     * @param {string} text - Message text
+     * @returns {Promise<boolean>} - `true` if appended
+     */
+    async addAssistantMessage(conversation_id, text){
+        if(!conversation_id?.startsWith('conv_') || !text?.length)
+            return false
+        await this.openai.conversations.items.create(conversation_id, {
+            items: [{
+                content: [{ text, type: 'output_text', }],
+                role: 'assistant',
+                type: 'message',
+            }],
+        })
+        return true
+    }
+    /**
      * Returns the base model for the specified provider, or the default provider if none specified.
      * @param {string} providerName - LLM provider name, default `this.defaultLlmProvider`
      * @returns {string} - The base model for the specified provider

@@ -214,6 +214,7 @@ async function mFunction_callAvatar(response, toolArguments, Avatar, Bot){
             message: `**${ match.name }** (${ match.type }) answered for you:\n\n${ answer }`,
             type: 'chat',
         }
+        Bot?.passRequest(match) // the calling bot's conversation gets a short note once its turn finishes
         response.cancelResponse = true // the member receives the consulted bot's answer verbatim; the calling bot does not re-relay or paraphrase it
         response.success = true
         console.log(`callAvatar::answer from ${ match.name } sent to member (${ answer.length } chars), buttons: ${ choices.length }`)

@@ -1,5 +1,5 @@
 {
-  "description": "Call Member Avatar when request is out-of-scope for underlying intelligence, or specifically asked by member",
+  "description": "REQUIRED whenever the member's request is outside the calling bot's scope (see its OUT OF SCOPE instructions) or the member asks for their avatar; Call this INSTEAD of answering; never attempt an out-of-scope request yourself",
   "name": "callAvatar",
   "parameters": {
     "additionalProperties": false,

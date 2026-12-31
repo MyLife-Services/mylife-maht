@@ -27,6 +27,7 @@ const mCompactionThreshold=parseInt(SYSTEM_COMPACTION_THRESHOLD) || 100,
 class Bot {
 	#agentInstructions // [] of { id, instructions: [{ skillId, instruction, }] } **note**: id=agentId; one entry per agent
 	#chatBlock=false
+	#passedTo // `{ botId, name, type, }` of the bot this bot's current request was passed to via `callAvatar`, recorded once the response finishes
 	#consulted // `{ declined, }` while this bot is answering a `callAvatar` consult from another bot; otherwise `undefined`
 	#collectionsAgent
 	#conversation
@@ -141,6 +142,9 @@ class Bot {
 				Conversation.interceptSuccess = await mCallLLM(Conversation, allowSave, this.#llm, this.#factory, avatar)
 			else
 				await mCallProxy(Conversation, allowSave, this.#factory, this.card)
+			if(this.#passedTo) // after the LLM turn, so the cancelled `callAvatar` response is already deleted
+				await mRecordPassedRequest(Conversation, this.#passedTo, originalMessage ?? message, allowSave, this.#llm, this.#factory)
+					.catch(error=>console.log(`Bot::chat could not record passed request: ${ error.message }`)) // never lose the member's answer over the note
 			if(!this.accessed)
 				this.accessed = true
 		} catch(error) {
@@ -149,6 +153,7 @@ class Bot {
 			if(Conversation && this.#consulted)
 				Conversation.consultDeclined = this.#consulted.declined // read by `BotAgent.routeRequest`
 			this.#consulted = undefined
+			this.#passedTo = undefined
 			this.chatBlock(false)
 		}
 		return Conversation
@@ -167,6 +172,14 @@ class Bot {
 	consultDecline(){
 		if(this.#consulted)
 			this.#consulted.declined = true
+	}
+	/**
+	 * Called by the `callAvatar` handler when another bot has answered this bot's request; `chat()` then records a short note in this bot's conversation.
+	 * @param {Object} match - `{ botId, name, type, }` of the bot the request was passed to
+	 * @returns {void}
+	 */
+	passRequest(match){
+		this.#passedTo = match
 	}
 	/**
 	 * Blocks chat functions during critical operations to prevent memory update conflicts. Should be used in conjunction with `try...finally` to ensure proper unblocking.
@@ -1566,6 +1579,33 @@ async function mBotUpdate(botData, Bot, factory, llm){
  * @param {Object} Avatar - Avatar object
  * @returns {Promise<void>} - Alters Conversation instance by nature
  */
+/**
+ * Records that a request was passed to another bot: a short `assistant` note in the LLM conversation, and the request plus note in the stored conversation. The stored pair gets its own `exchangeId` so it is not returned to the member as a reply to the current exchange.
+ * @module
+ * @param {Conversation} Conversation - The passing bot's conversation
+ * @param {Object} passedTo - `{ botId, name, type, }` of the bot the request was passed to
+ * @param {string} request - The member's message
+ * @param {boolean} allowSave - Whether to persist
+ * @param {LLMServices} llm - LLM services
+ * @param {AgentFactory} factory - Factory
+ * @returns {Promise<void>}
+ */
+async function mRecordPassedRequest(Conversation, passedTo, request, allowSave, llm, factory){
+	const { thread_id, } = Conversation
+	const { botId, name, type, } = passedTo
+	const note = `This request was passed to ${ type } bot "${ name }" (id: ${ botId })`
+	await llm.addAssistantMessage(thread_id, note)
+	const exchangeId = factory.newGuid
+	const created_at = Date.now()
+	const messages = [
+		{ content: request, created_at, role: 'member', },
+		{ content: note, created_at: created_at + 1, role: 'assistant', },
+	]
+	messages.forEach(message=>Conversation.addMessage(new Message({ ...message, exchangeId, id: factory.newGuid, thread_id, }, Conversation.Bot, Conversation.type)))
+	if(allowSave)
+		Conversation.save() // no `await`
+	console.log(`Bot::chat recorded: ${ note }`)
+}
 async function mCallLLM(Conversation, allowSave=true, llm, factory, Avatar){
     const { Bot, llmProvider, originalPrompt, processStartTime=Date.now(), prompt, thread_id, } = Conversation
 	if(!llmProvider?.model?.length)
