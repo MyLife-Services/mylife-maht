@@ -8,7 +8,7 @@ const mConfig = {
 	modelName: 'Xenova/all-MiniLM-L6-v2',
 	pooling: 'mean',
 	profileWeight: 0.35,
-	thresholds: { choiceCount: 3, choiceScore: 0.2, handoffMargin: 0.05, handoffScore: 0.35, }, // @todo: calibrate with test harness
+	thresholds: { choiceCount: 3, choiceScore: 0.2, handoffMargin: 0.05, handoffScore: 0.35, nameScore: 0.75, }, // @todo: calibrate with test harness
 	topKExamples: 3,
 }
 const {
@@ -24,6 +24,7 @@ if(mModelCacheDir?.length){ // persistent absolute path (e.g. Azure Linux `/home
 }
 /* module state: shared by every ObserverAgent instance, so the model and card embeddings load once per server process */
 const mCardEmbeddings = new Map()
+const mNameEmbeddings = new Map() // keyed by lowercased bot name
 let mExtractor
 /* classes */
 /**
@@ -41,10 +42,24 @@ class ObserverAgent {
 		if(!request?.length)
 			return { action: 'none', choices: [], margin: 0, ranked: [], success: false, }
 		const cardsByType = new Map(cards.map(card=>[card.type, card]))
-		const eligible = candidates.filter(candidate=>candidate.botId!==callerBotId && !excludedBotIds.includes(candidate.botId) && cardsByType.has(candidate.type))
-		if(!eligible.length)
+		const available = candidates.filter(candidate=>candidate.botId!==callerBotId && !excludedBotIds.includes(candidate.botId))
+		const nameable = available.filter(candidate=>candidate.name?.length && candidate.type!=='proxy')
+		const eligible = available.filter(candidate=>cardsByType.has(candidate.type))
+		if(!eligible.length && !nameable.length)
 			return { action: 'none', choices: [], margin: 0, ranked: [], success: true, }
 		const [requestEmbedding] = await mEmbed([request])
+		/* name-based routing: a bot addressed by name wins outright, with or without a skills card */
+		const named = (await Promise.all(nameable.map(async candidate=>({
+			...candidate,
+			score: mIsAddressed(candidate.name, request)
+				? 1 // embeddings lose a name inside a long sentence, so a direct address counts as a full match
+				: Math.max(...(await mNameEmbedding(candidate.name)).map(vector=>mDot(requestEmbedding, vector))),
+		}))))
+			.sort((a, b)=>b.score-a.score)
+		if(named[0]?.score>=mConfig.thresholds.nameScore){
+			console.log(`Observer::named request "${ request }" => ${ named[0].name }/${ named[0].type }, score=${ named[0].score.toFixed(3) }`)
+			return { action: 'handoff', choices: [named[0]], margin: named[0].score - (named[1]?.score ?? 0), ranked: named, success: true, }
+		}
 		const ranked = []
 		for(const candidate of eligible){
 			const card = cardsByType.get(candidate.type)
@@ -109,6 +124,32 @@ function mCardEmbedding(card){
 		mCardEmbeddings.set(key, embedding)
 	}
 	return mCardEmbeddings.get(key)
+}
+/**
+ * Whether the request addresses a bot by its exact name: an opening "(Hey) Name," or a verb such as "ask Name" / "talk to Name". A mere mention does not count.
+ * @param {string} name - The member's name for the bot
+ * @param {string} request - The member request
+ * @returns {boolean}
+ */
+function mIsAddressed(name, request){
+	const escaped = name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+	const opening = `^\\s*(?:(?:hey|hi|hello|ok|okay)[\\s,]+)?${ escaped }\\s*[,:!]`
+	const verb = `\\b(?:talk to|talk with|speak to|speak with|chat with|switch to|ask|tell|want|have)\\s+${ escaped }(?![\\p{L}\\p{N}])`
+	return new RegExp(`${ opening }|${ verb }`, 'iu').test(request)
+}
+/**
+ * Returns cached embeddings of the phrases that address a bot by name; shared by every member whose bot has the same name.
+ * @param {string} name - The member's name for the bot
+ * @returns {Promise<number[][]>} - One vector per phrase
+ */
+function mNameEmbedding(name){
+	const key = name.trim().toLowerCase()
+	if(!mNameEmbeddings.has(key)){
+		const embedding = mEmbed([`Talk to ${ key }`, `I want to speak with ${ key }`, `Ask ${ key }`])
+		embedding.catch(()=>mNameEmbeddings.delete(key)) // do not cache failure
+		mNameEmbeddings.set(key, embedding)
+	}
+	return mNameEmbeddings.get(key)
 }
 function mDot(a, b){
 	let sum = 0
