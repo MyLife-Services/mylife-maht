@@ -88,7 +88,6 @@ const mMcpMap = { /* all returns SHOULD be in { error, result, success, values, 
                     }))
                 const success = response?.length > 0
                 const responseArrayName = 'memories'
-                console.log('mcpMap.getMemories::response', response, success)
                 return {
                     preface,
                     response,
@@ -135,7 +134,6 @@ const mMcpMap = { /* all returns SHOULD be in { error, result, success, values, 
             args: ['type'],
             fx: async function (type='avatar'){
                 const bot = await this.genericBot(type)
-                console.log( 'mcpMap.publicBots::bot', bot, typeof this.genericBot)
             }
         }
     },

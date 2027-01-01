@@ -15,7 +15,10 @@ const mJsonRpcVersion = process.env.MCP_JSONRPC_Version,
     mPageSize = process.env.MCP_PAGE_SIZE
         ?? 100,
     mMcpProtocolVersions = SUPPORTED_PROTOCOL_VERSIONS // newest first; `.env` caps the newest we offer
-        .filter(version=>!mJsonRpcProtocolVersion || version<=mJsonRpcProtocolVersion)
+        .filter(version=>!mJsonRpcProtocolVersion || version<=mJsonRpcProtocolVersion),
+    mMcpTrustedOrigins = [process.env.MYLIFE_ORIGIN, ...(process.env.MCP_TRUSTED_ORIGINS?.split(',') ?? [])]
+        .map(origin=>origin?.trim().replace(/\/+$/, ''))
+        .filter(Boolean)
 /* public functions */
 /**
  * Primary handler for an MCP request.
@@ -28,24 +31,19 @@ async function mcpCall(ctx){
     } = ctx
     const { transportEntry, } = sessionMeta
         ?? {}
-    /* 2025-03-26 mcp batch request */
-    const mcpRequests = Array.isArray(mcp)
-        ? mcp
-        : [mcp]
-    for(const mcpRequest of mcpRequests){
-        try {
-            await mMcpCall(ctx, mcpRequest)
-        } catch (err) {
-            console.log(chalk.red('mcpCall()::error'), err, mcpRequest)
-            const { id, jsonrpc } = mcpRequest
-            const error = {
-                code: 500,
-                message: err.message ?? 'Unhandled MCP Error',
-                data: err.stack ?? err,
-            }
-            if(!!transportEntry)
-                await mMcpSendResponse(ctx, transportEntry, jsonrpc, error, id, undefined)
+    try {
+        await mMcpCall(ctx, mcp)
+    } catch (err) {
+        console.log(chalk.red('mcpCall()::error'), err, mcp)
+        const { id, jsonrpc, } = mcp
+            ?? {}
+        const error = {
+            code: 500,
+            message: err.message ?? 'Unhandled MCP Error',
+            data: err.stack ?? err,
         }
+        if(!!transportEntry)
+            await mMcpSendResponse(ctx, transportEntry, jsonrpc, error, id, undefined)
     }
     /* close transport */
     if(transportEntry && transportEntry instanceof StreamableHTTPServerTransport){
@@ -166,6 +164,8 @@ async function mcpProtocolValidation(ctx, next){
     mMcpValidateRequestOrigin(ctx) // confirm bearer always
     mMcpAuthorize(ctx) // confirm bearer always
     ctx.state.mcp = ctx.request?.body
+    if(Array.isArray(ctx.state.mcp))
+        return mMcpError(ctx, 400, -32600, 'JSON-RPC batching is not supported', null) // removed in 2025-06-18
     let sessionId
     sessionId = ctx.request.query?.sessionId /* 2024-11-05 MCP Protocol Validation */
         ?? ctx.get('Mcp-Session-Id') /* 2025-03-26 MCP Protocol Validation Header */
@@ -189,8 +189,11 @@ async function mcpProtocolValidation(ctx, next){
         const existingKoaSession = await ctx.MemoryStore.get(prefix+sessionIdKoa)
         if(!existingKoaSession)
             ctx.throw(404, 'Unknown session; cannot find existing Koa session')
+        existingKoaSession._lastAccess = Date.now() // keeps an active MCP session from the stale-session sweep
+        if(ctx.sessionId!==sessionIdKoa) // destroy temporary blank session created by Koa
+            await ctx.MemoryStore.destroy(prefix+ctx.sessionId)
         ctx.session = existingKoaSession
-        await ctx.MemoryStore.destroy(prefix+ctx.sessionId) // destroy temporary blank session created by Koa
+        ctx.sessionSave = false // the store holds this object by reference; saving would file a copy under the temporary id
         // Koa server will have mis-assigned ctx.state in faux session
         ctx.state.avatar = ctx.session.avatar
         ctx.state.locked = ctx.session.locked
@@ -198,7 +201,9 @@ async function mcpProtocolValidation(ctx, next){
         ctx.state.menu = ctx.state.avatar?.menu
         if(ctx.request.method==='GET'){
             const { transportEntry, } = sessionMeta
-            await transportEntry.handleRequest(ctx.req, ctx.res)
+            ctx.respond = false // transport owns the response
+            transportEntry.handleRequest(ctx.req, ctx.res) // settles only when the stream closes
+                .catch(err=>console.log(chalk.red('mcpProtocolValidation()::GET stream error'), err.message))
         }
     } else
         await mcpStream(ctx) // no session set if not streaming
@@ -214,13 +219,15 @@ async function mcpSessionEnd(ctx){
     const { avatar: Avatar, sessionMeta, } = ctx.state
     if(!Avatar || !sessionMeta)
         return
-    const { sessionId, } = sessionMeta
+    const { sessionId, sessionIdKoa, transportEntry, } = sessionMeta
+    await transportEntry?.close() // ends any open streams
     if(!Avatar.isMyLife) // system avatar has no member to log out
         await Avatar.logout(ctx)
     if(ctx.mcpSessionMeta.has(sessionId)){
         ctx.mcpSessionMeta.delete(sessionId)
         console.log(chalk.bgRed('✅ mcpSessionEnd()::Session ended'), sessionId)
     }
+    await ctx.MemoryStore.destroy(`koa:sess:${ sessionIdKoa }`) // the MCP session's own record
     ctx.session = null
 }
 async function mcpSessionInfo(ctx){
@@ -254,6 +261,7 @@ function mcpSessionMeta(sessionId, sessionIdKoa, transportEntry){
         created: Date.now(),
         initialized: false,
         initializeConfirmation: false,
+        receivers: new Map(),
         requests: new Map(),
         resources: new Map(),
         resourceSubscriptions: new Set(),
@@ -285,6 +293,7 @@ async function mcpStream(ctx){
             ctx.mcpSessionMeta.set(streamableSessionId, mcpSessionMeta(streamableSessionId, ctx.sessionId, streamableTransport))
             const sessionMeta = ctx.mcpSessionMeta.get(streamableSessionId)
             ctx.state.sessionMeta = sessionMeta
+            streamableTransport.onmessage = message=>sessionMeta.receivers.get(message.id)?.()
             await streamableTransport.start()
             console.log(chalk.bgRed('mcpStream()::✅ Connected Streamable HTTP session'), streamableSessionId)
             return
@@ -377,19 +386,18 @@ async function mMcpCall(ctx, mcp){
         _meta,
     }
     runs.set(id, run)
+    if(transportEntry instanceof StreamableHTTPServerTransport && !await mMcpReceive(ctx, sessionMeta)){
+        runs.delete(id)
+        return // transport rejected it (ex: unsupported `MCP-Protocol-Version`) and has replied
+    }
     if(!initializeConfirmation){
-        if(transportEntry instanceof StreamableHTTPServerTransport){
-            const { error, result, } = await mMcpInitializationChecks(ctx)
-            await transportEntry.handleRequest(ctx.req, ctx.res, ctx.request.body)
-            await mMcpSendResponse(ctx, transportEntry, jsonrpc, error, id, result)
-        } else if(transportEntry instanceof SSEServerTransport){
+        if(!!transportEntry){
             const { error, result, } = await mMcpInitializationChecks(ctx)
             await mMcpSendResponse(ctx, transportEntry, jsonrpc, error, id, result)
         }
         runs.delete(id)
         return
-    } else if(!!transportEntry && transportEntry instanceof StreamableHTTPServerTransport)
-            await transportEntry.handleRequest(ctx.req, ctx.res, ctx.request.body)
+    }
     /* progress definition */
     let progress=0,
         progressInterval,
@@ -403,7 +411,7 @@ async function mMcpCall(ctx, mcp){
         progressInterval = setInterval(async _=>{
             const notification = 'notifications/progress'
             progressParams.progress += 10
-            mMcpSendNotification(transportEntry, jsonrpc, notification, progressParams)
+            mMcpSendNotification(transportEntry, jsonrpc, notification, progressParams, id)
             if(progressParams.progress >= 200)
                 clearInterval(progressInterval)
         }, progressIntervalDuration)
@@ -1042,6 +1050,23 @@ function mMcpSample(originalRequest, explanation, instructions, id, callback){
     return sampling
 }
 /**
+ * Hands a POSTed message to the Streamable HTTP transport, resolving once it is accepted and can be replied to. `handleRequest()` only settles after the response closes, which is after our reply, so it cannot be awaited first.
+ * @param {Koa} ctx - Koa context object
+ * @param {Object} sessionMeta - The MCP session metadata
+ * @returns {Promise<boolean>} - `false` if the transport rejected the message
+ */
+function mMcpReceive(ctx, sessionMeta){
+    const { receivers, transportEntry, } = sessionMeta
+    const id = ctx.request.body?.id
+    ctx.respond = false // transport owns the response
+    return new Promise((resolve, reject)=>{
+        receivers.set(id, ()=>resolve(true)) // `onmessage` only fires for accepted messages
+        transportEntry.handleRequest(ctx.req, ctx.res, ctx.request.body)
+            .then(()=>resolve(false), reject)
+            .finally(()=>receivers.delete(id))
+    })
+}
+/**
  * 
  * @param {SSEServerTransport|StreamableHTTPServerTransport} transportEntry - transport entry for the session
  * @param {string} jsonrpc - JSON-RPC version
@@ -1065,19 +1090,8 @@ async function mMcpSendNotification(transportEntry, jsonrpc, method, params, id)
         params,
     }
     try {
-        if(transportEntry instanceof SSEServerTransport){
-            transportEntry.send(message)
-            console.log(chalk.green('✅ Notification successful via send()'))
-        } else if(transportEntry instanceof StreamableHTTPServerTransport){
-            id = id ?? params?.progressToken
-            const streamId = transportEntry._requestToStreamMapping.get(id)
-                ?? '_GET_stream'
-            const stream = transportEntry._streamMapping.get(streamId)
-            if(stream?.writable){
-                stream.write(`event: message\ndata: ${JSON.stringify(message)}\n\n`)
-                console.warn(chalk.green(`✅ Notification successful via stream.write(): ${ streamId }`))
-            }
-        }
+        await transportEntry.send(message, { relatedRequestId: id, }) // without an `id`, goes to the standalone GET stream
+        console.log(chalk.green('✅ Notification sent'), method)
     } catch (err) {
         console.warn(chalk.red('⚠️ Stream failed for notification'))
     }
@@ -1110,17 +1124,8 @@ async function mMcpSendResponse(ctx, transportEntry, jsonrpc, error, id, result)
  */
 async function mMcpSendClientRequest(transport, serverRequest){
     try {
-        if(transport instanceof SSEServerTransport){
-            await transport.send(serverRequest)
-            console.log(chalk.green('✅ Sampling Request successful via SSEServerTransport'))
-        } else if(transport instanceof StreamableHTTPServerTransport){
-            const stream = transport._streamMapping.get('_GET_stream')
-            if(stream?.writable){
-                await stream.write(`event: message\ndata: ${JSON.stringify(serverRequest)}\n\n`)
-                console.log(chalk.green(`✅ Sampling Request successful via "_GET_stream"`))
-            }
-        } else
-            console.warn(chalk.red('❌ Invalid transport for Sampling Request'))
+        await transport.send(serverRequest)
+        console.log(chalk.green('✅ Client request sent'), serverRequest.method)
     } catch (err) {
         console.warn(chalk.red('⚠️ Stream failed for Sampling Request'))
     }
@@ -1151,32 +1156,18 @@ function mMcpTestProtocol(jsonrpc, protocolVersion){
         return { code: -32602, message: 'Bad Request - Missing protocolVersion', }
 }
 /**
- * Validates the request origin for MCP requests.
+ * Validates the request origin for MCP requests, to block DNS rebinding and foreign web pages. Non-browser clients send no `Origin`.
  * @param {Koa} ctx - Koa context object
+ * @throws {Error} - 403 if the origin is not trusted
  */
 function mMcpValidateRequestOrigin(ctx){
-    // @todo - confirm that transport handles CORS headers correctly
     const origin = ctx.headers.origin
-    if(!origin){
-        // console.log('No Origin Header')
+    if(!origin || mMcpTrustedOrigins.includes(origin))
         return
-    }
-    const trustedOrigins = [
-        // 'http://good.com',
-    ]
-    const blockedOrigins = [
-        // 'http://evil.com',
-    ]
-    const isTrusted = trustedOrigins.includes(origin)
-    const isBlocked = blockedOrigins.includes(origin)
-    if(isBlocked){ // Block if explicitly blacklisted
-        console.log(`Blocked Origin: ${origin}`)
-        ctx.throw(403, `Access denied from origin: ${origin}`)
-    }
-    if(trustedOrigins.length > 0 && !isTrusted){
-        console.log(`Unrecognized Origin: ${origin}`)
-        ctx.throw(403, `Origin not allowed: ${origin}`)
-    }
+    if(URL.canParse(origin) && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname))
+        return
+    console.log(chalk.yellow('mMcpValidateRequestOrigin()::rejected'), origin)
+    ctx.throw(403, `Origin not allowed: ${ origin }`)
 }
 /* exports */
 export {
