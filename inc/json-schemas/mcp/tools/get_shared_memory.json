@@ -21,6 +21,7 @@
         },
         "required": ["memoryId"]
     },
+    "mylife_auth_required": false,
     "mylife_system_access": true,
     "name": "get_shared_memory",
     "outputSchema": {

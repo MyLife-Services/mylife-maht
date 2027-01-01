@@ -3,6 +3,7 @@ import chalk from 'chalk'
 import path from 'path'
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js'
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js"
+import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/sdk/types.js'
 import { challenge, } from './functions.mjs'
 /* modular constants */
 const mJsonRpcVersion = process.env.MCP_JSONRPC_Version,
@@ -12,7 +13,9 @@ const mJsonRpcVersion = process.env.MCP_JSONRPC_Version,
     mMcpClientTools = process.env.MCP_CLIENT_TOOLS?.split(',')?.map(tool => tool.trim()) // convert string to array
         ?? ['elicitation', 'sampling', 'roots'],
     mPageSize = process.env.MCP_PAGE_SIZE
-        ?? 100
+        ?? 100,
+    mMcpProtocolVersions = SUPPORTED_PROTOCOL_VERSIONS // newest first; `.env` caps the newest we offer
+        .filter(version=>!mJsonRpcProtocolVersion || version<=mJsonRpcProtocolVersion)
 /* public functions */
 /**
  * Primary handler for an MCP request.
@@ -212,7 +215,8 @@ async function mcpSessionEnd(ctx){
     if(!Avatar || !sessionMeta)
         return
     const { sessionId, } = sessionMeta
-    Avatar.logout(ctx)
+    if(!Avatar.isMyLife) // system avatar has no member to log out
+        await Avatar.logout(ctx)
     if(ctx.mcpSessionMeta.has(sessionId)){
         ctx.mcpSessionMeta.delete(sessionId)
         console.log(chalk.bgRed('✅ mcpSessionEnd()::Session ended'), sessionId)
@@ -796,7 +800,7 @@ async function mMcpCall(ctx, mcp){
     if(resourceListChanged)
         mMcpSendNotification(transportEntry, jsonrpc, 'notifications/resources/list_changed')
     if(toolListChanged)
-        mMcpSendNotification(transportEntry, jsonrpc, 'notifications/tools/changed')
+        mMcpSendNotification(transportEntry, jsonrpc, 'notifications/tools/list_changed')
 }
 /**
  * Paginate an array using a base64 encoded cursor.
@@ -912,12 +916,17 @@ async function mMcpInitializationChecks(ctx){
                 },
                 message: 'Session not initialized\n1. use `method=initialize` to finalize handshake;\n2. use `method=notifications/initialized` to confirm initialization',
             }
-        else {
-            mMcpTestProtocol(jsonrpc, protocolVersion)
-            result = Avatar.isMyLife && requestType!=='system'
+        else
+            error = mMcpTestProtocol(jsonrpc, protocolVersion)
+                ?? error
+        if(!error){
+            const serverInfo = Avatar.isMyLife && requestType!=='system'
                 ? Avatar.mcpProxy
                 : Avatar.mcp
-            result.protocolVersion = protocolVersion /* under-report for compatibility */
+            result = {
+                ...serverInfo, // copy, as `serverInfo` can be shared between sessions
+                protocolVersion: mMcpNegotiateProtocol(protocolVersion),
+            }
             sessionMeta.capabilities = capabilities
             sessionMeta.clientInfo = clientInfo
             sessionMeta.initialized = true
@@ -1116,13 +1125,30 @@ async function mMcpSendClientRequest(transport, serverRequest){
         console.warn(chalk.red('⚠️ Stream failed for Sampling Request'))
     }
 }
+/**
+ * Determines the protocol version for a session, per MCP lifecycle version negotiation.
+ * @param {string} requestedVersion - Protocol version requested by the client
+ * @returns {string} - The client's version if supported, otherwise our newest; the client disconnects if it cannot use it
+ */
+function mMcpNegotiateProtocol(requestedVersion){
+    const version = mMcpProtocolVersions.includes(requestedVersion)
+        ? requestedVersion
+        : mMcpProtocolVersions[0]
+    if(version!==requestedVersion)
+        console.log(chalk.yellow('mMcpNegotiateProtocol()::requested'), requestedVersion, 'offering', version)
+    return version
+}
+/**
+ * Tests the basic protocol fields of an MCP `initialize` request.
+ * @param {string} jsonrpc - JSON-RPC version
+ * @param {string} protocolVersion - Protocol version requested by the client
+ * @returns {Object|undefined} - JSON-RPC `error` object, if invalid
+ */
 function mMcpTestProtocol(jsonrpc, protocolVersion){
     if(!jsonrpc || parseFloat(jsonrpc) > parseFloat(mJsonRpcVersion))
-        throw new Error('Bad Request - Invalid or Incompatible JSON-RPC version')
+        return { code: -32600, message: 'Bad Request - Invalid or Incompatible JSON-RPC version', }
     if(!protocolVersion)
-        throw new Error('Bad Request - Missing protocolVersion')
-    if(mJsonRpcProtocolVersion && new Date(protocolVersion) > new Date(mJsonRpcProtocolVersion))
-        throw new Error('Bad Request - Incompatible protocol version (too new)')
+        return { code: -32602, message: 'Bad Request - Missing protocolVersion', }
 }
 /**
  * Validates the request origin for MCP requests.

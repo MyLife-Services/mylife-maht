@@ -12,6 +12,7 @@
         "properties": {},
         "required": []
     },
+    "mylife_auth_required": false,
     "mylife_system_access": true,
     "name": "get_shared_memories",
     "outputSchema": {

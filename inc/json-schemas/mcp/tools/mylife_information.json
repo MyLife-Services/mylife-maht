@@ -37,6 +37,7 @@
         },
         "required": ["question"]
     },
-    "name": "mylife_information",
-    "mylife_system_access": true
+    "mylife_auth_required": false,
+    "mylife_system_access": true,
+    "name": "mylife_information"
 }

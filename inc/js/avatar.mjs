@@ -80,7 +80,6 @@ const mMcpMap = { /* all returns SHOULD be in { error, result, success, values, 
     getMemories: { /* no implicit call for this in Avatar instance */
         function: {
             fx: async function (){
-                console.log( 'mcpMap.getMemories::avatar', this)
                 const preface = 'Here are the titles and ids (display only titles for human member) for the memories we have created together:\n'
                 const response = ( await this.bot(undefined, 'biographer').collections() )
                     .map(item=>({
@@ -89,6 +88,7 @@ const mMcpMap = { /* all returns SHOULD be in { error, result, success, values, 
                     }))
                 const success = response?.length > 0
                 const responseArrayName = 'memories'
+                console.log('mcpMap.getMemories::response', response, success)
                 return {
                     preface,
                     response,
@@ -1314,7 +1314,7 @@ class Avatar extends EventEmitter {
      */
     mcpTools(type=this.activeBot.type, allowAny=true){
         type = type.split('-').pop()
-        const mcpTools = this.globals.mcpTools
+        const mcpTools = Object.values(this.globals.mcpTools) // object keyed by tool name
             .filter(tool=>
                     tool.mylife_bots?.includes(type)
                 || ( allowAny && tool.mylife_bots?.includes('any'))
@@ -2859,7 +2859,7 @@ class Q extends Avatar {
      */
     get mcp(){
         this.#mcp.tools ??= Object.values(this.globals.mcpTools)
-            .filter(tool=>tool.mylife_auth_required===false)
+            .filter(tool=>tool.mylife_auth_required===false && tool.name!=='login') // members log in at member-avatar
             .sort((a, b) => a.name.localeCompare(b.name))
         return this.#mcp
     }
@@ -3428,8 +3428,10 @@ async function mMcpFunction(functionName, mcpData, sessionMeta, ctx, factory, av
     const mcpFunctionName = 'mcp_' + functionName
     if(mcpFunctions[mcpFunctionName]) // fx from local map
         return await mcpFunctions[mcpFunctionName](mcpData, sessionMeta, ctx, factory, avatar)
-    const { error, result, } = await mMcpRequestResponse('function', factory.globals.jsFunctionName(functionName), mcpData, undefined, sessionMeta, ctx, factory, avatar)
-    return { error, result, }
+    const { error, result, success, } = await mMcpRequestResponse('function', factory.globals.jsFunctionName(functionName), mcpData, undefined, sessionMeta, ctx, factory, avatar)
+    if(result?.content) // already a well-formed MCP `result`
+        return { error, result, }
+    return { error, success, ...result, } // `preface`, `response`, etc. to be compiled by the MCP controller
 }
 /**
  * Handles MCP resource requests, such as fetching resources based on the provided URI and any arguments/context.
@@ -3724,7 +3726,7 @@ async function mcp_switch_bot(mcpdata, sessionMeta, ctx, factory, avatar){
                 name,
                 provider,
                 type,
-                welcome: welcome ?? responses?.[0],
+                welcome: welcome ?? responses?.[0]?.message, // schema requires the text, not the response object
             }
             const availableAgents = avatar.bots
                 .map(bot=>({

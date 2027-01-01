@@ -33,6 +33,7 @@
             "humanName"
         ]
     },
-    "name": "register",
-    "mylife_system_access": true
+    "mylife_auth_required": false,
+    "mylife_system_access": true,
+    "name": "register"
 }
