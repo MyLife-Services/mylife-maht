@@ -19,6 +19,12 @@ const mJsonRpcVersion = process.env.MCP_JSONRPC_Version,
     mMcpTrustedOrigins = [process.env.MYLIFE_ORIGIN, ...(process.env.MCP_TRUSTED_ORIGINS?.split(',') ?? [])]
         .map(origin=>origin?.trim().replace(/\/+$/, ''))
         .filter(Boolean)
+const mMcpAttempts = new Map(), // rate-limit counters, per server instance
+    mMcpLimits = { // `max` attempts per `window` (ms)
+        loginIp: { max: 20, window: 15*60*1000, },
+        loginMember: { max: 5, window: 15*60*1000, },
+        registerIp: { max: 5, window: 60*60*1000, },
+    }
 /* public functions */
 /**
  * Primary handler for an MCP request.
@@ -34,7 +40,7 @@ async function mcpCall(ctx){
     try {
         await mMcpCall(ctx, mcp)
     } catch (err) {
-        console.log(chalk.red('mcpCall()::error'), err, mcp)
+        console.log(chalk.red('mcpCall()::error'), err, mMcpRedact(mcp))
         const { id, jsonrpc, } = mcp
             ?? {}
         const error = {
@@ -674,6 +680,13 @@ async function mMcpCall(ctx, mcp){
                             }
                         break
                     }
+                    if(name?.replace('mylife_', '').replace('mcp_', '')==='register'){ // same aliasing as `mcpFunction()`
+                        const wait = mMcpRateLimit(`register-ip:${ mMcpClientIp(ctx) }`, mMcpLimits.registerIp)
+                        if(wait){
+                            result = mMcpRateLimitResult(wait)
+                            break
+                        }
+                    }
                     let explanation='',
                         metadata,
                         nextCursor,
@@ -875,6 +888,54 @@ function mMcpElicit(originalRequest, message, requestedSchema, id, callback){
     return elicit
 }
 /**
+ * Client address for rate limiting. Uses the last `X-Forwarded-For` entry, which is the one appended by our proxy (Azure, ngrok).
+ * @param {Koa} ctx - Koa context object
+ * @returns {string} - IP address
+ */
+function mMcpClientIp(ctx){
+    const forwarded = ctx.get('X-Forwarded-For').split(',').pop().trim()
+        .replace(/^(\d+\.\d+\.\d+\.\d+):\d+$/, '$1') // Azure includes the port
+    return forwarded || ctx.ip
+}
+/**
+ * Counts an attempt and reports whether it exceeds the limit.
+ * @param {string} key - What is being limited
+ * @param {Object} limit - `{ max, window, }`
+ * @returns {number} - Minutes to wait, `0` if allowed
+ */
+function mMcpRateLimit(key, { max, window, }){
+    const now = Date.now()
+    for(const [attemptKey, { expires, }] of mMcpAttempts)
+        if(expires<=now)
+            mMcpAttempts.delete(attemptKey)
+    const attempts = mMcpAttempts.get(key)
+        ?? { count: 0, expires: now + window, }
+    attempts.count++
+    mMcpAttempts.set(key, attempts)
+    return attempts.count>max
+        ? Math.ceil((attempts.expires - now) / 60000)
+        : 0
+}
+function mMcpRateLimitResult(minutes){
+    return {
+        content: [{
+            text: `Too many attempts. Please try again in ${ minutes } minute(s).`,
+            type: 'text',
+        }],
+        isError: true,
+    }
+}
+/**
+ * Copy of an MCP request safe to log or return.
+ * @param {Object} mcp - MCP request object
+ * @returns {Object} - The request, with any passphrase removed
+ */
+function mMcpRedact(mcp){
+    if(!mcp?.params?.arguments?.passphrase)
+        return mcp
+    return { ...mcp, params: { ...mcp.params, arguments: { ...mcp.params.arguments, passphrase: '[redacted]', }, }, }
+}
+/**
  * Handles MCP errors by force-returning (as direct response, no stream) the response status and well-formed MCP `Error`.
  */
 function mMcpError(ctx, errorCode=404, code=-32001, message='unknown failure', id){
@@ -910,7 +971,7 @@ async function mMcpInitializationChecks(ctx){
             code: 500,
             data: {
                 isSystemAvatar: Avatar.isMyLife,
-                mcpCall: mcp,
+                mcpCall: mMcpRedact(mcp),
                 requestType,
             },
             message: 'Avatar incorrectly configured, please contact support',
@@ -920,7 +981,7 @@ async function mMcpInitializationChecks(ctx){
             error = {
                 code: 403,
                 data: {
-                    mcpCall: mcp,
+                    mcpCall: mMcpRedact(mcp),
                 },
                 message: 'Session not initialized\n1. use `method=initialize` to finalize handshake;\n2. use `method=notifications/initialized` to confirm initialization',
             }
@@ -945,7 +1006,7 @@ async function mMcpInitializationChecks(ctx){
             error = {
                 code: 403,
                 data: {
-                    mcpCall: mcp,
+                    mcpCall: mMcpRedact(mcp),
                 },
                 message: 'Session initialization handshake failed\n1. use `method=notifications/initialized` to confirm initialization handshake',
             }
@@ -970,6 +1031,15 @@ async function mMcpInitializationChecks(ctx){
  */
 async function mMcpLogin(ctx, transport, args, jsonrpc, id){
     const { mbr_id: memberId, passphrase: memberPassphrase, } = args
+        ?? {}
+    const ipKey = `login-ip:${ mMcpClientIp(ctx) }`,
+        memberKey = `login-member:${ String(memberId).toLowerCase() }`
+    const wait = Math.max(
+        mMcpRateLimit(ipKey, mMcpLimits.loginIp),
+        mMcpRateLimit(memberKey, mMcpLimits.loginMember),
+    )
+    if(wait)
+        return { result: mMcpRateLimitResult(wait), toolListChanged: false, }
     let result
     try {
         await challenge(ctx, memberId, memberPassphrase)
@@ -986,12 +1056,18 @@ async function mMcpLogin(ctx, transport, args, jsonrpc, id){
         if(Avatar.isMyLife){ /* fail */
             result.isError = true
             result.content = [{
-                text: `Unfortunately, the MyLife login failed with your credentials { mbr_id=${ memberId }, passphrase=${ memberPassphrase },}. Please try again.`,
+                text: 'Unfortunately, the MyLife login failed with those credentials. Please check your member id and passphrase and try again.',
                 type: 'text',
             }]
         }
     } catch(e) {
-        console.log(chalk.red('mylife_login::ERROR'), args, ctx.body, e)
+        console.log(chalk.red('mylife_login::ERROR'), memberId, e.message) // never log `args`: holds the passphrase
+    }
+    if(result && !result.isError){ // only failures count against the limits
+        mMcpAttempts.delete(memberKey)
+        const ipAttempts = mMcpAttempts.get(ipKey)
+        if(ipAttempts)
+            ipAttempts.count--
     }
     return {
         result,
